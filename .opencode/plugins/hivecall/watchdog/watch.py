@@ -132,6 +132,7 @@ from hivewatch.probes import (
     load_sessions,
 )
 from hivewatch.collect import collect, report, status_table, summary_line
+from hivewatch.ledger import solo_worker_env
 from hivewatch.evaluate import evaluate
 
 
@@ -158,6 +159,7 @@ def main() -> int:
     if not root:
         print("REPO is required", file=sys.stderr)
         return 2
+    env = solo_worker_env(env)
     state_path = env.get("STATE_FILE") or os.path.join(root, ".lanes", "watch-state.json")
     if args.simulate:
         env.setdefault("ORCH_THREAD", "fixture-thread")

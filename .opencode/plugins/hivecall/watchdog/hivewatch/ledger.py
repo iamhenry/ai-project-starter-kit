@@ -119,6 +119,22 @@ def read_run_card(path: str) -> dict:
             "answers": answers, "needs": needs, "plan_valid": bool(needs), "plan_checked": True}
 
 
+def solo_worker_env(env: dict[str, str]) -> dict[str, str]:
+    """Use the run card's worker as the watchdog target in solo mode."""
+    path = env.get("RUN_CARD") or os.path.join(env.get("REPO", ""), ".hivecall", "run.md")
+    try:
+        source = Path(path).read_text(encoding="utf-8")
+    except OSError:
+        return env
+    if not re.search(r"^\s*mode\s*:\s*solo\s*$", source, re.M | re.I):
+        return env
+    worker = re.search(r"^\s*worker\s*:\s*thread\s+(thr_[\w-]+)\s*,\s*session\s+(ses_[\w-]+)\s*$", source, re.M | re.I)
+    result = dict(env)
+    result["ORCH_THREAD"] = worker.group(1) if worker else ""
+    result["ORCH_SESSION"] = worker.group(2) if worker else ""
+    return result
+
+
 def parse_isa(path: str, root: str = "") -> dict:
     # A ledger path is the repo's: a relative one (`.hivecall/checklist.html`), or one built from an empty $REPO
     # (`/.hivecall/checklist.html`, which made the watchdog report "Proven 0/0" on a 10/16 run).

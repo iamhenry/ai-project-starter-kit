@@ -37,7 +37,7 @@ export function agentMismatch(role: string, agent: string): boolean {
   return Boolean(role && agent && !agent.toLowerCase().includes(role))
 }
 
-export type Helper = { parentSessionID: string; agent: string; role: string; slice: string; rows: string; promise?: string; commits?: string }
+export type Helper = { parentSessionID: string; agent: string; role: string; slice: string; rows: string; promise?: string; commits?: string; files?: string }
 
 export type Memory = {
   blocks: Map<string, number>
@@ -113,7 +113,7 @@ export function apply(state: Memory, event: HiveEvent): void {
   if (event.type === "helper-created" && event.parentSessionID)
     state.helpers.set(sessionID, { parentSessionID: String(event.parentSessionID), agent: String(event.agent ?? ""),
       role: String(event.role ?? ""), slice: String(event.slice ?? ""), rows: String(event.rows ?? ""), ...(event.promise ? { promise: String(event.promise) } : {}),
-      ...(event.commits ? { commits: String(event.commits) } : {}) })
+      ...(event.commits ? { commits: String(event.commits) } : {}), ...(event.files ? { files: String(event.files) } : {}) })
   // The agent a helper really runs as (a harness pin), which outranks the role its brief names.
   if (event.type === "helper-agent" && event.agent) {
     const known = state.helpers.get(sessionID)
@@ -280,6 +280,11 @@ export function tickedItems(text: string): string[] {
  * Judged on the file's end state, whatever tool wrote it; the ledger is never changed.
  */
 export function unearned(ledger: string, approvals: Set<string>, grandfathered: Set<string>, root: string): string[] {
+  if (/^\s*mode\s*:\s*solo\s*$/im.test(card(root).text)) {
+    const seen = [...approvals].filter((key) => key.startsWith("solo-floor:")).map((key) => key.split(":")[1])
+    const changed = seen.filter((id) => soloTickProblems(ledger, id, approvals, root).some((problem) => /missing item|data-check/.test(problem)))
+    return [...new Set([...changed, ...tickedItems(ledger).filter((id) => soloTickProblems(ledger, id, approvals, root).length > 0)])]
+  }
   const headings = [...ledger.matchAll(/<h[2-6]\b[^>]*>\s*([^<]*?)\s*<\/h[2-6]\s*>|^\s*#{1,6}\s+(.+?)\s*#*\s*$/gim)]
   const discovery = new Set<string>()
   for (let i = 0; i < headings.length; i++) {
@@ -293,11 +298,47 @@ export function unearned(ledger: string, approvals: Set<string>, grandfathered: 
 
 /** Why ticking `id` on `ledger` would not count; empty when it would. */
 export function tickProblems(ledger: string, id: string, approvals: Set<string>, grandfathered: Set<string>, root: string): string[] {
+  if (/^\s*mode\s*:\s*solo\s*$/im.test(card(root).text)) return soloTickProblems(ledger, id, approvals, root)
   if (!unearned(ledger, approvals, grandfathered, root).includes(id)) return []
   const problems: string[] = []
   if (!hasReceipt(ledger, id, root)) problems.push("no receipt: the commit must exist in this checkout and the evidence file must exist")
   if (canaryMissing(ledger, root).includes(id)) problems.push("its commit edits a file its own check names, so the receipt needs a CANARY: line")
   if (!problems.length) problems.push(`no verified approval for ${id} from this run (reviewer APPROVE_CODE; APPROVE_PLAN, SELECTED or qa REPRODUCED/PASS for Discovery items; or a qa PASS naming a low-risk commit)`)
+  return problems
+}
+
+export function soloTypes(ledger: string): Map<string, { type: string; explicit: boolean }> {
+  const types = new Map<string, { type: string; explicit: boolean }>()
+  for (const match of ledger.matchAll(/<li\b([^>]*\bid=["'](ISC-\d+(?:\.\d+)*)["'][^>]*)>/gi)) {
+    const value = /\bdata-check\s*=\s*["']([^"']*)["']/i.exec(match[1])
+    types.set(iscId(match[2]), { type: value ? value[1].toLowerCase() : "reviewer+qa", explicit: Boolean(value) })
+  }
+  return types
+}
+
+export function soloTickProblems(ledger: string, id: string, approvals: Set<string>, root: string): string[] {
+  const entry = soloTypes(ledger).get(id)
+  if (!entry || !["command", "reviewer", "qa", "reviewer+qa"].includes(entry.type)) return ["missing item or invalid data-check"]
+  const requirements = (type: string) => type === "command" ? new Set(["command"]) : new Set(type.split("+"))
+  const current = requirements(entry.type)
+  for (const key of approvals) if (key.startsWith(`solo-floor:${id}:`)) {
+    const [, , old, explicit] = key.split(":")
+    if ((explicit === "1" && !entry.explicit) || [...requirements(old)].some((role) => !current.has(role) && !(role === "command" && entry.type !== "command")))
+      return ["data-check downgrade or removal refused"]
+  }
+  const row = receipts(ledger, id).filter((line) => /\bevidence\b/i.test(line)).at(-1) ?? ""
+  const evidence = /\bevidence\s*[:=]?\s*(?:`([^`\n]+)`|([^\s`;,|'"<>]+))/i.exec(row)
+  const file = (evidence?.[1] ?? evidence?.[2] ?? "").replace(/[)\]}.:]+$/, "")
+  const problems: string[] = []
+  if (!file || !existsSync(isAbsolute(file) ? file : resolve(root, file))) problems.push("existing evidence file required")
+  if (current.has("command") && !/\bexit(?:\s+code)?\s*[:=]?\s*0\b/i.test(row)) problems.push("command receipt requires exit 0")
+  if (current.has("reviewer") && !approvals.has(`solo:reviewer:${id}`)) problems.push("reviewer verdict required")
+  if (current.has("qa")) {
+    const commit = receiptCommit(ledger, id)
+    const candidates = [...approvals].filter((key) => key.startsWith(`solo:qa:${id}@`)).map((key) => key.slice(`solo:qa:${id}@`.length))
+    if (!candidates.some((v) => (commit && /^[0-9a-f]{7,40}$/i.test(v) && (v.startsWith(commit) || commit.startsWith(v))) || (file && resolve(root, v) === resolve(root, file))))
+      problems.push("qa verdict naming the receipt commit or file required")
+  }
   return problems
 }
 
@@ -615,7 +656,7 @@ function progressGate(input: Record<string, unknown>, prompt: string, state: Mem
     })
     if (unchanged) return { id: "no-redo", key: `no-redo:${items.join(",")}`, message: "", detail: `${items.join(", ")} already passed and nothing changed since their receipt commits` }
   }
-  if (role === "qa" && !reason(prompt)) {
+  if (role === "qa" && !reason(prompt) && !/^\s*mode\s*:\s*solo\s*$/im.test(card(root).text)) {
     const commits = namedCommits(root, prompt)
     if (commits && !commits.length) return { id: "qa-commit", key: "qa-commit", message: "", detail: "the brief names no commit that exists in this checkout" }
   }
@@ -626,6 +667,15 @@ export function ruleFor(call: Call, state: Memory, root: string): Violation | nu
   if (call.tool === "subagent") {
     const input = call.input
     const prompt = String(input.prompt ?? "")
+    if (/^\s*mode\s*:\s*solo\s*$/im.test(card(root).text) && helperRoleForSolo(input)) {
+      const ledger = readFile(activeLedger(root))
+      const parked = new Set(parkedItems(ledger))
+      const plans = new Set(replanEvents(input, state, root).map((event) => String(event.item)))
+      const items = helperItems(helperIdentity(input))
+      const blocked = items.filter((id) => !parked.has(id) && !plans.has(id) &&
+        [...state.approvals].some((key) => key.startsWith(`solo-attempt:${id}:`) && Number(key.split(":").at(-1)) >= 2))
+      if (blocked.length) return { id: "solo-third-fix", hold: true, message: "Two failed verdicts require a RE-PLAN or parking before the next reviewer brief.", detail: blocked.join(", ") }
+    }
     const target = typeof input.sessionID === "string" ? input.sessionID : ""
     if (target && state.finished.has(target))
       return { id: "no-resume", message: "A finished helper cannot be resumed; start a fresh helper with a Delta." }
@@ -680,13 +730,18 @@ export function ruleFor(call: Call, state: Memory, root: string): Violation | nu
             (call.tool === "shell" ? " (write the card with hivecall_card or the write tool; a shell rewrite cannot show that line)" : "") : "",
           parkDetail].filter(Boolean).join("; ")
         return { id: "no-early-done", message: "Do not close the run or write the final report while counted ledger items are open or ticked without approval and receipt.", detail,
-          ...(unlisted.length || unsaid.length ? { hold: true } : {}) }
+          ...(unlisted.length || unsaid.length || (/^\s*mode\s*:\s*solo\s*$/im.test(run.text) &&
+            bad.some((id) => soloTickProblems(ledger, id, state.approvals, root).some((problem) => /missing item|data-check/.test(problem)))) ? { hold: true } : {}) }
       }
       if (unsaid.length) return { id: "no-early-done", hold: true,
         message: "Do not close the run as if the goal were met while items are parked; say so first in the run card.", detail: parkDetail }
     }
   }
   return null
+}
+
+function helperRoleForSolo(input: Record<string, unknown>): boolean {
+  return String(input.agent ?? "").toLowerCase().includes("reviewer")
 }
 
 export function anchor(root: string): string {

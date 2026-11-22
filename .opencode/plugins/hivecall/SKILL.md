@@ -1,12 +1,12 @@
 ---
 name: hivecall
 version: 1.4.9
-description: Autonomous multi-agent run that works through a large ledger of tasks until each is done or parked. Expensive. The user must explicitly invoke it by typing hivecall, /hivecall or @hivecall. Agents must never load or start it on their own, from inference, or from words like swarm, parallel or many tasks. Run by the orchestrator only.
+description: Autonomous ledger run until each item is done or parked. Start only when the user explicitly invokes hivecall, /hivecall or @hivecall, or when a Chief-approved solo card says kickoff: chief. Never infer authorization from words like swarm, parallel or many tasks.
 ---
 
 # Hivecall
 
-Work through a ledger of many tasks autonomously: thin end-to-end slices, parallel lanes, evidence-based ticks, and a plan that adapts. Run by the `orchestrator` agent. Subagents never run this skill.
+Work through a ledger of many tasks autonomously: thin end-to-end slices, parallel lanes, evidence-based ticks, and a plan that adapts. Run by the `orchestrator` agent, or in solo mode by the session named in `worker:`. Other subagents never run this skill.
 
 The bundled OpenCode plugin enforces `skill-gate`, `brief-check`, `no-resume`, `reanchor`, `tick-gate`, `no-early-done`, `third-fix`, `replan`, `no-redo`, `qa-commit`, `qa-dirty`, `right-agent`, `review-receipt`, `plan-scope`, `review-item`, `watchdog-on`, and `review-after-qa`. `right-agent` blocks review or qa briefs spawned as another agent. `replan`, `no-redo`, `qa-commit`, and `qa-dirty` carry HOW-TO-WORK.md's Hill climb and Reflect, then adapt rules: each pauses one move and clears with one line in the next brief (`RE-PLAN` or `WHY:`); `qa-dirty` only warns. These rule ids and their messages live in `rules.json`; hooks arm when this skill loads or a run card is active, and stay inert otherwise. `brief-check` matches the existing eval's talk-back phrase check. `no-resume` needs an explicit helper `sessionID` and a success event observed by this plugin; `no-early-done` gates closing the run card (any `## Final report` heading or setting `status: closed`; a fresh card has none), not a final chat reply, while a counted item is open or ticked without approval and receipt; only `status: parked` is exempt. Keep a stable `slice=<id>` marker in reviewer and fix briefs so `third-fix` can count revisions for the same slice. `tick-gate` never edits the ledger: after every call it judges the ledger as it stands, and a tick without approval and receipt is logged once as `tick-unearned`, told to you, and does not count until earned. It accepts approval only for the exact ids the reviewer was asked about (its `PROMISE:` rows, else the `slice=` id) and needs a receipt row per ticked id. Gates read the brief the helper really gets: inline `--prompt`, heredocs, and `--prompt-file`/`--message-file` contents. Reviewer approvals come from the helper's own final result (the subagent result, or its completion message when started with `background: true`; a BB `completed` notice; or a plain `bb thread output <id>` read), and count only when that helper is verified as the reviewer agent (native `subagent` agent=reviewer, or a BB thread pinned with `stampAgent`); brief text alone never makes a helper a reviewer. For other roles the plugin only warns when a helper's real agent differs from the role its brief names. It logs one allowed/blocked line per spawn and tick to `.hivecall/events.jsonl`, and copies that file, the run card and the ledger to `~/.hivecall/runs/<repo>/<started>-<thread>/` every 10 minutes while the run is live and once on close, so the weekly retro still has them after the worktree is archived. The Python watchdog and PROMISE parser remain usable through a replaceable BB adapter.
 
@@ -14,9 +14,9 @@ The bundled OpenCode plugin enforces `skill-gate`, `brief-check`, `no-resume`, `
 
 Start only when all are true:
 
-- The user explicitly invoked hivecall in this conversation.
+- The user explicitly invoked hivecall in this conversation, or the active solo card says `kickoff: chief`.
 - A goal or task description is supplied: free-form text, a spec file, or an ISA.html ledger. Raw bug reports use discovery.
-- On a clear-task route, the owner approved the goal contract and answered both kickoff questions; on discovery, the owner's answers authorize the run and judges approve/revise a plan when one is needed. This replaces the orchestrator's IMPLEMENTATION GATE for this run only. (See Kickoff.)
+- On a clear-task route, the owner approved the goal contract and answered both kickoff questions; on discovery, the owner's answers authorize the run and judges approve/revise a plan when one is needed. A solo card with `kickoff: chief` satisfies this start condition without owner kickoff questions. This replaces the orchestrator's IMPLEMENTATION GATE for this run only. (See Kickoff.)
 
 If the goal is missing, ask for it and stop.
 
@@ -25,7 +25,7 @@ If the goal is missing, ask for it and stop.
 Read [HOW-TO-WORK.md](HOW-TO-WORK.md) first: the owner's constants for every run. Read [watchdog/lessons.md](watchdog/lessons.md) before the first delegation, not only when resuming. After any context compaction or compression, and on a watchdog `REANCHOR` message, re-read HOW-TO-WORK.md and the run card (Owner rules, Proven recipes, Answers) and reload the `subagent-delegation` skill before the next delegation. Then follow [references/kickoff.md](references/kickoff.md):
 
 1. Apply the four judgment gates per item: **Clarity** (kickoff falsifiability), **Understanding** (discovery as needed), **Readiness** (judge a real plan if needed), and **Verification** (tick-gate and independent proof). Mixed lists may use clear and discovery routes together; size each gate to the evidence, not a fixed sequence. Planless discovery still needs a fresh qa `REPRODUCED` (or `PASS` on the item's check) for a reproduction/cause or a fresh reviewer `SELECTED` on a cited non-bug finding (judge-proposal even for one option); cited research alone never ticks.
-2. On a clear-task route, show both and ask "Open a PR at the end? (yes / no)"; wait for contract approval. On discovery, that answer authorizes the run; judges approve or revise a plan when needed.
+2. On a clear-task route, show both and ask "Open a PR at the end? (yes / no)"; wait for contract approval. On discovery, that answer authorizes the run; judges approve or revise a plan when needed. In solo mode, `kickoff: chief` satisfies kickoff without these owner questions.
 3. Use the supplied ISA.html as the ledger, or create `.hivecall/checklist.html` from the template, with the approved contract or the Discovery items on it.
 4. Write the run card `.hivecall/run.md` with `status: running`, including the Plan map: one line per open item with what it needs and the files it touches. Name its slowest chain of needs. Size every task to fit in 15 minutes. A task is one outcome, one set of files, one proof check; a slice can hold several tasks.
 5. Set up the watchdog (always on; never ask) per [README.md](README.md#watchdog): name it `🐝 <orchestrator thread title>`, capture the automation id, write `watchdog: on, automation <id>` in the run card, pass `AUTOMATION_ID`, then start it live.
@@ -109,6 +109,12 @@ The hard blockers in HOW-TO-WORK.md, sent as one `🚦` line: missing authority 
 ## End
 
 When every counted item is ticked or parked: compare the surviving goal contract and its E2E smoke with the receipts, not just the tick count. A parked item leaves the goal unproven: start the final report with `Goal met: no - parked: <every parked id>` and name each unlock (the plugin holds the close until that line names every parked id); `status: closed` means the run stopped, not that the goal succeeded. If PR authority was yes, confirm cited verification evidence files exist, then finish with `create-pr` (push the branch and open a PR; never merge); otherwise use local commits only. Then write `## Final report` into the run card, set it to `status: closed`, and send the final report (confirmed with evidence, parked with unlock, owner-only items, uncertain). The watchdog pauses after closure and deletes its automation on the check after a successful pause; it retries a failed pause. Ledger completion before the card is closed only pauses the watchdog and sends `WATCH DONE`. On `WATCH DONE`, complete only an already-authorized `create-pr` closeout; otherwise report and stop. On `🚦 WATCH STALLED`, report and stop without new work.
+
+## Solo mode
+
+A Chief-approved run may use `mode: solo` and a `worker: thread ..., session ...` line instead of an orchestrator. The named worker uses the ledger and card tools; independent helpers record the verdicts required by each item's `data-check`. Missing `data-check` requires both reviewer and qa. A command check needs an exit 0 receipt and an existing output file. Do not lower or remove a check. An optional `rules:` JSON file supplies tool blocks and pacing. If `models:` is set, include `model reason:` and use the named model for that role.
+
+The plugin does not prevent direct shell edits to the checklist. It refuses a tick or close when a previously seen check was lowered or removed. After two recorded REVISE_CODE or FAIL verdicts on an item, the next reviewer brief needs a valid RE-PLAN or the item must be parked.
 
 ## Workflow skills
 
