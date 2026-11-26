@@ -25,11 +25,10 @@ Run the plan-named commands, or reuse a receipt per `SKILL.md`.
 
 ## Saved-flow regression checks
 
-- Use saved flows only for the Regression Check and repeat checks on later candidates. They are near-zero-token and instant, but never primary proof.
-- Record once with agent-browser v0.42.0 or newer: `agent-browser --capture flow open "<url>"`, `agent-browser flow steps`, `agent-browser flow save <name>`, then `agent-browser close`.
-- Replay with `agent-browser flow run <name>`. Installed v0.39.1 does not support saved flows.
-- Keep flow files in `~/.agent-browser/flows/...` out of git.
-- If a replay no longer matches (for example, `code: drifted`), return `FAIL` or `BLOCKED`, never `PASS`.
+- Web saved tests are `agent-device` `.ad` scripts kept in the project repo in git. End the script on a result assertion, for example `wait "text" "Done: 4" 3000`.
+- Replay with `agent-device replay <flow.ad> --platform web --state-dir "$HOME/.agent-device"`; without the state directory, the isolated daemon cannot find the managed web backend. Close the replay session after each run.
+- Argent chromium e2e boots Electron app paths only.
+- Keep `agent-browser` as the live driver. Do not save an agent-browser saved flow as a test: it replays HTTP calls, not the screen.
 
 ## Recovery
 
