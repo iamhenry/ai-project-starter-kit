@@ -2,9 +2,9 @@
 
 Read this at the start of every hivecall run, and again when resuming one.
 
-### Chief-approved solo run
+### Pre-approved solo run
 
-Chief prepares the run card and checklist before the worker starts:
+Whoever approved the outcome (the owner, or a tool acting for the owner) prepares the run card and checklist before the worker starts:
 
 ```text
 mode: solo
@@ -13,7 +13,7 @@ goal: <approved outcome>
 ledger: .hivecall/checklist.html
 verification: .hivecall/verification/
 worker: thread thr_..., session ses_...
-kickoff: chief, outcome approved <date>
+kickoff: <approver>, outcome approved <date>
 watchdog: on, automation auto_...
 models: <role> -> <provider/model#variant>
 model reason: <reason for override>

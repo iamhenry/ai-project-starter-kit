@@ -1,7 +1,7 @@
 ---
 name: hivecall
 version: 1.4.9
-description: Autonomous ledger run until each item is done or parked. Start only when the user explicitly invokes hivecall, /hivecall or @hivecall, or when a Chief-approved solo card says kickoff: chief. Never infer authorization from words like swarm, parallel or many tasks.
+description: Autonomous ledger run until each item is done or parked. Start only when the user explicitly invokes hivecall, /hivecall or @hivecall, or when the active solo run card records an approved kickoff. Never infer authorization from words like swarm, parallel or many tasks.
 ---
 
 # Hivecall
@@ -14,9 +14,9 @@ The bundled OpenCode plugin enforces `skill-gate`, `brief-check`, `no-resume`, `
 
 Start only when all are true:
 
-- The user explicitly invoked hivecall in this conversation, or the active solo card says `kickoff: chief`.
+- The user explicitly invoked hivecall in this conversation, or the active solo run card has a `kickoff:` line naming who approved the outcome and when.
 - A goal or task description is supplied: free-form text, a spec file, or an ISA.html ledger. Raw bug reports use discovery.
-- On a clear-task route, the owner approved the goal contract and answered both kickoff questions; on discovery, the owner's answers authorize the run and judges approve/revise a plan when one is needed. A solo card with `kickoff: chief` satisfies this start condition without owner kickoff questions. This replaces the orchestrator's IMPLEMENTATION GATE for this run only. (See Kickoff.)
+- On a clear-task route, the owner approved the goal contract and answered both kickoff questions; on discovery, the owner's answers authorize the run and judges approve/revise a plan when one is needed. A solo run card with that `kickoff:` line satisfies this start condition without owner kickoff questions. This replaces the orchestrator's IMPLEMENTATION GATE for this run only. (See Kickoff.)
 
 If the goal is missing, ask for it and stop.
 
@@ -25,7 +25,7 @@ If the goal is missing, ask for it and stop.
 Read [HOW-TO-WORK.md](HOW-TO-WORK.md) first: the owner's constants for every run. Read [watchdog/lessons.md](watchdog/lessons.md) before the first delegation, not only when resuming. After any context compaction or compression, and on a watchdog `REANCHOR` message, re-read HOW-TO-WORK.md and the run card (Owner rules, Proven recipes, Answers) and reload the `subagent-delegation` skill before the next delegation. Then follow [references/kickoff.md](references/kickoff.md):
 
 1. Apply the four judgment gates per item: **Clarity** (kickoff falsifiability), **Understanding** (discovery as needed), **Readiness** (judge a real plan if needed), and **Verification** (tick-gate and independent proof). Mixed lists may use clear and discovery routes together; size each gate to the evidence, not a fixed sequence. Planless discovery still needs a fresh qa `REPRODUCED` (or `PASS` on the item's check) for a reproduction/cause or a fresh reviewer `SELECTED` on a cited non-bug finding (judge-proposal even for one option); cited research alone never ticks.
-2. On a clear-task route, show both and ask "Open a PR at the end? (yes / no)"; wait for contract approval. On discovery, that answer authorizes the run; judges approve or revise a plan when needed. In solo mode, `kickoff: chief` satisfies kickoff without these owner questions.
+2. On a clear-task route, show both and ask "Open a PR at the end? (yes / no)"; wait for contract approval. On discovery, that answer authorizes the run; judges approve or revise a plan when needed. In solo mode, the run card's `kickoff:` line satisfies kickoff without these owner questions.
 3. Use the supplied ISA.html as the ledger, or create `.hivecall/checklist.html` from the template, with the approved contract or the Discovery items on it.
 4. Write the run card `.hivecall/run.md` with `status: running`, including the Plan map: one line per open item with what it needs and the files it touches. Name its slowest chain of needs. Size every task to fit in 15 minutes. A task is one outcome, one set of files, one proof check; a slice can hold several tasks.
 5. Set up the watchdog (always on; never ask) per [README.md](README.md#watchdog): name it `🐝 <orchestrator thread title>`, capture the automation id, write `watchdog: on, automation <id>` in the run card, pass `AUTOMATION_ID`, then start it live.
@@ -112,7 +112,7 @@ When every counted item is ticked or parked: compare the surviving goal contract
 
 ## Solo mode
 
-A Chief-approved run may use `mode: solo` and a `worker: thread ..., session ...` line instead of an orchestrator. The named worker uses the ledger and card tools; independent helpers record the verdicts required by each item's `data-check`. Missing `data-check` requires both reviewer and qa. A command check needs an exit 0 receipt and an existing output file. Do not lower or remove a check. An optional `rules:` JSON file supplies tool blocks and pacing. If `models:` is set, include `model reason:` and use the named model for that role.
+A run whose outcome is already approved may use `mode: solo` and a `worker: thread ..., session ...` line instead of an orchestrator. The named worker uses the ledger and card tools; independent helpers record the verdicts required by each item's `data-check`. Missing `data-check` requires both reviewer and qa. A command check needs an exit 0 receipt and an existing output file. Do not lower or remove a check. An optional `rules:` JSON file supplies tool blocks and pacing. If `models:` is set, include `model reason:` and use the named model for that role.
 
 The plugin does not prevent direct shell edits to the checklist. It refuses a tick or close when a previously seen check was lowered or removed. After two recorded REVISE_CODE or FAIL verdicts on an item, the next reviewer brief needs a valid RE-PLAN or the item must be parked.
 

@@ -9,7 +9,7 @@ afterEach(() => { for (const cleanup of cleanups.splice(0)) cleanup() })
 test("solo worker ticks only after a scoped reviewer verdict", async () => {
   const h = await host({ card: true })
   h.session.id = "ses_worker"
-  writeFileSync(resolve(h.root, ".hivecall/run.md"), "mode: solo\nstatus: running\nworker: thread thr_worker, session ses_worker\nkickoff: chief, outcome approved today\n")
+  writeFileSync(resolve(h.root, ".hivecall/run.md"), "mode: solo\nstatus: running\nworker: thread thr_worker, session ses_worker\nkickoff: owner, outcome approved today\n")
   writeFileSync(resolve(h.root, ".hivecall/checklist.html"), '<section id="criteria"><ul><li id="ISC-001" data-check="reviewer"><input type="checkbox" disabled> check</li></ul></section><section id="verification"><ul></ul></section>')
   const tick = { action: "tick", id: "ISC-001", observed: "verified", evidence: ".hivecall/proof.txt" }
   expect(await h.tool("hivecall_ledger", tick)).toContain("reviewer verdict required")
