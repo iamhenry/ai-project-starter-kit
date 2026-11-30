@@ -133,7 +133,7 @@ Write `{ISSUE_DIR}/verification/result.md` first (or `result.md` in the authoriz
 - Reach used: [exact steps and restore, or "default surface"; reusable on re-check]
 - Mechanical: [command] -> [exit code and quoted raw excerpt; fresh or reused, source, reuse rationale]
 - Observable: [artifact path or `n/a`]
-- Saved test: [iOS/Android only: on `PASS`, `<source path> -> .argent/e2e/<name>.yaml` for a new recording or reproduction flow, adding `(replaces <old path>)` when it supersedes a saved test that failed on an intended change; `none` when an existing saved test passed unchanged, on `FAIL`/`BLOCKED`, or when no clean recording was possible (a failed step or unrecorded recovery)]
+- Saved test: [web/iOS/Android/macOS: on `PASS`, `<source path> -> <repo test path>` for a new recording or reproduction flow that ends on a result assertion, adding `(replaces <old path>)` when it supersedes a saved test that failed on an intended change; `none` when an existing saved test passed unchanged, on `FAIL`/`BLOCKED`, or when no clean recording was possible (a failed step or unrecorded recovery)]
 - Checks run: [concise list, including any observation window; name any shortcut taken and why it is equivalent]
 - Model-backed product operations: [provider/model, reasoning, turns; `n/a`; or `unknown`]
 - Verdict: `PASS|FAIL|BLOCKED`

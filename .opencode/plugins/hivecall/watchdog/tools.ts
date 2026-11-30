@@ -52,7 +52,7 @@ function progress(html: string): string {
   return html.replace(/(<th>\s*progress\s*<\/th>\s*<td>)[^<]*(<\/td>)/i, `$1${done}/${boxes.length}$2`)
 }
 
-export function editLedger(html: string, edit: LedgerEdit): Result {
+export function editLedger(html: string, edit: LedgerEdit, solo = false): Result {
   if (!/<li\b[^>]*\bid=["']ISC-/i.test(html) && edit.action !== "add") return { error: "hivecall_ledger edits the HTML checklist only; this ledger has no <li id=\"ISC-…\"> items" }
   if (!/^(?:ISC-)?\d+(?:\.\d+)*$/i.test(edit.id ?? "")) return { error: `id must look like ISC-12, got "${edit.id}"` }
   const id = iscId(edit.id)
@@ -78,10 +78,11 @@ export function editLedger(html: string, edit: LedgerEdit): Result {
   const { at, tag } = found.input
   const need = (fields: Array<keyof LedgerEdit>) => fields.filter((field) => !String(edit[field] ?? "").trim())
   if (edit.action === "tick") {
-    const missing = need(["observed", "evidence", "commit", "verifier"])
+    const missing = need(solo ? ["observed", "evidence"] : ["observed", "evidence", "commit", "verifier"])
     if (missing.length) return { error: `tick needs ${missing.join(", ")}` }
-    if (!/^[0-9a-f]{7,40}$/i.test(edit.commit!)) return { error: `commit must be a 7-40 character hex id, got "${edit.commit}"` }
-    const line = `${found.label}: PASS - ${escape(edit.observed!)}; evidence ${path(edit.evidence!)}; verifier ${escape(edit.verifier!)}; commit ${edit.commit}` +
+    if ((!solo || edit.commit) && !/^[0-9a-f]{7,40}$/i.test(edit.commit!)) return { error: `commit must be a 7-40 character hex id, got "${edit.commit}"` }
+    const line = `${found.label}: PASS - ${escape(edit.observed!)}; evidence ${path(edit.evidence!)}` +
+      (edit.verifier ? `; verifier ${escape(edit.verifier)}` : "") + (edit.commit ? `; commit ${edit.commit}` : "") +
       (edit.canary ? `; CANARY: ${escape(edit.canary)}` : "")
     const appended = appendVerification(setInput(html, at, tag, (t) => checked(unchecked(t).replace(/\sdata-status=["']parked["']/i, ""))), line)
     return "error" in appended ? appended : { text: progress(appended.text) }

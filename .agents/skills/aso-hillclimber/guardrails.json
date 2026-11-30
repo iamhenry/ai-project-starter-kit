@@ -1,0 +1,17 @@
+{
+  "block": [
+    {
+      "tool": "bash",
+      "pattern": "opencode\\.db",
+      "why": "never read OpenCode's database"
+    }
+  ],
+  "pace": [
+    {
+      "tool_prefix": "astro_",
+      "max_concurrent": 1,
+      "min_gap_s": 3,
+      "why": "Astro: one call at a time"
+    }
+  ]
+}

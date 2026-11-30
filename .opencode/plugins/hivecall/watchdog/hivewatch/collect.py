@@ -6,7 +6,7 @@ import re
 import time
 from pathlib import Path
 
-from hivewatch.ledger import load_results, parse_isa, read_run_card
+from hivewatch.ledger import load_results, parse_isa, read_run_card, solo_worker_env
 from hivewatch.promise import normalize_ident
 from hivewatch.probes import (
     bb_child_sessions,
@@ -19,6 +19,7 @@ from hivewatch.shell import BB, command, minutes_since
 
 
 def collect(env: dict[str, str], now: float | None = None) -> dict:
+    env = solo_worker_env(env)
     now = now or time.time()
     root = env.get("REPO", "")
     isa = parse_isa(env.get("LEDGER") or env.get("ISA") or os.path.join(root, "_ai/docs/ISA.html"), root)

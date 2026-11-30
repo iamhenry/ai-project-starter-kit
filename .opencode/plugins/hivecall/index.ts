@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto"
+import { spawnSync } from "node:child_process"
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, relative, resolve } from "node:path"
@@ -8,7 +9,7 @@ import { allowedModels, modelPolicy, usageLimit } from "./watchdog/models"
 import { editCard, editLedger, type CardEdit, type LedgerEdit } from "./watchdog/tools"
 import { bbAgentStamp, bbHelperSession, bbNoticeEvents, bbOutputRead, bbPinEvent, bbReadEvent, bbSpawnEvent, shellDelegation, stampSucceeded, type BbStamp } from "./watchdog/adapters"
 import { helperRole, VERDICTS, verdictEvent, verdictProblems, type Verdict } from "./watchdog/verdicts"
-import { activeLedger, activeRun, agentMismatch, archiveRun, anchor, apply, blockDecision, briefRole, canaryMissing, dirtyFiles, fillBrief, helperIdentity, iscId, memory, replanEvents, ruleFor, tickedItems, tickProblems, unearned, type HiveEvent, type Violation } from "./watchdog/policy"
+import { activeLedger, activeRun, agentMismatch, archiveRun, anchor, apply, blockDecision, briefRole, canaryMissing, dirtyFiles, fillBrief, helperIdentity, iscId, memory, replanEvents, ruleFor, soloTypes, tickedItems, tickProblems, unearned, type HiveEvent, type Violation } from "./watchdog/policy"
 
 const pluginDir = dirname(fileURLToPath(import.meta.url))
 const skillPath = resolve(pluginDir, "SKILL.md")
@@ -67,6 +68,15 @@ export default Plugin.define({
       // items are applied (memory only: the event log is writable, so it never decides what counts).
       if (event.type === "review-result" && event.verdicts) {
         const helper = String(event.helper).split(/[@:]/)[0]
+        if (solo()) {
+          const identity = state.helpers.get(helper)
+          const role = helperRole(identity?.agent ?? "")
+          const expected = modelPolicy(readFileSync(cardPath, "utf8")).primary.get(role)
+          if (expected && helperModels.get(helper)?.model !== expected) {
+            record({ type: "model-mismatch", sessionID: helper, role, expected })
+            return
+          }
+        }
         const changed = String(event.verdicts).split(",").map((pair) => ({ id: pair.split("=")[0], verdict: pair.split("=")[1] }))
           .filter((v) => lastVerdict.get(`${helper}:${v.id}`) !== v.verdict)
         if (!changed.length) return
@@ -76,8 +86,32 @@ export default Plugin.define({
       if (event.type === "verdict-missing") verdictMissing(String(event.helper), String(event.problems ?? ""))
       const approved = state.approvals.size
       apply(state, event)
+      if (solo() && event.type === "review-result" && event.verdicts) {
+        const helper = state.helpers.get(String(event.helper).split(/[@:]/)[0])
+        const role = helperRole(helper?.agent ?? "")
+        for (const pair of String(event.verdicts).split(",")) {
+          const [raw, verdict] = pair.split("="), id = iscId(raw)
+          if (["REVISE_CODE", "FAIL"].includes(verdict)) {
+            const prefix = `solo-attempt:${id}:`
+            const previous = [...state.approvals].find((key) => key.startsWith(prefix))
+            const count = previous ? Number(previous.slice(prefix.length)) : 0
+            if (previous) state.approvals.delete(previous)
+            state.approvals.add(`${prefix}${count + 1}`)
+          }
+          if (["REVISE_CODE", "FAIL", "BLOCKED", "NOT_REPRODUCED", "ASK_USER", "REVISE_PLAN"].includes(verdict)) {
+            state.approvals.delete(`solo:reviewer:${id}`)
+            for (const key of state.approvals) if (key.startsWith(`solo:qa:${id}@`)) state.approvals.delete(key)
+          }
+          if (role === "reviewer" && ["APPROVE_CODE", "SELECTED"].includes(verdict)) state.approvals.add(`solo:reviewer:${id}`)
+          if (role === "qa" && ["PASS", "REPRODUCED"].includes(verdict))
+            for (const target of `${helper?.commits ?? ""},${helper?.files ?? ""}`.split(",").filter(Boolean)) state.approvals.add(`solo:qa:${id}@${target}`)
+        }
+      }
+      if (solo() && event.type === "replan" && event.item) {
+        for (const key of state.approvals) if (key.startsWith(`solo-attempt:${String(event.item)}:`)) state.approvals.delete(key)
+      }
       if (live()) record(event)
-      if (state.approvals.size !== approved) save()
+      if (state.approvals.size !== approved || (solo() && ["review-result", "replan"].includes(event.type))) save()
     }
     // Warn only: a helper whose real agent differs from the role its brief names.
     const mismatch = (sessionID: string, helper: string, role: string, agent: string) => {
@@ -96,15 +130,19 @@ export default Plugin.define({
     // in plugin storage; events.jsonl is writable by any shell in the run.
     const storeKey = `hivecall:${root}`
     const orchestrators = new Set<string>()
+    let soloWorker = ""
     let started = false // the grandfathered ticks were recorded for this run
     const lastVerdict = new Map<string, string>() // `${helper}:${id}` -> its latest recorded verdict
     const save = () => {
       void Promise.resolve(ctx.storage?.set(storeKey, { approvals: [...state.approvals], grandfathered: [...state.grandfathered],
-        started, orchestrators: [...orchestrators] })).catch((error) => logFailure("storage write", error))
+        started, orchestrators: [...orchestrators], ...(soloWorker ? { soloWorker } : {}) })).catch((error) => logFailure("storage write", error))
     }
     // Who changed the ledger (invariant 3): the ledger is hashed before and after every call; a change is blamed on the
     // one session with calls in flight, else "unknown", never a guess. `tickedBy` keeps that blame per newly ticked id.
     const inFlight = new Map<string, string>() // callID -> sessionID
+    const paced = new Map<string, string>()
+    const paceLast = new Map<string, number>()
+    const solo = () => /^\s*mode\s*:\s*solo\s*$/im.test(existsSync(cardPath) ? readFileSync(cardPath, "utf8") : "")
     const tickedBy = new Map<string, string>()
     let seen: { path: string; hash: string; ticked: Set<string> } | null = null
     const inFlightActor = () => {
@@ -137,15 +175,38 @@ export default Plugin.define({
     }
     // Ticks already on the ledger before the first call of an active run are grandfathered, judged before that call runs.
     const startRun = () => {
-      if (started || !activeRun(root)) return
+      if (!activeRun(root)) return
       const ledger = activeLedger(root)
+      if (solo()) {
+        const worker = /^\s*worker\s*:\s*thread\s+thr_[\w-]+\s*,\s*session\s+(ses_[\w-]+)\s*$/im.exec(readFileSync(cardPath, "utf8"))?.[1] ?? ""
+        if (worker !== soloWorker) {
+          state.approvals.clear(); state.grandfathered.clear(); state.failures.clear(); state.replans.clear()
+          state.sinceTick = 0; started = false; soloWorker = worker
+        }
+        const path = relative(root, ledger)
+        const committed = !path.startsWith("..") ? spawnSync("git", ["show", `HEAD:${path}`], { cwd: root, encoding: "utf8", timeout: 5000 }) : null
+        const sources = [committed?.status === 0 ? committed.stdout : "", existsSync(ledger) ? readFileSync(ledger, "utf8") : ""]
+        for (const source of sources) for (const [id, entry] of soloTypes(source)) {
+          const floors = [...state.approvals].filter((key) => key.startsWith(`solo-floor:${id}:`))
+          const sets = (type: string) => type === "command" ? [] : type.split("+")
+          const valid = ["command", "reviewer", "qa", "reviewer+qa"].includes(entry.type)
+          const raises = floors.every((key) => {
+            const [, , old, explicit] = key.split(":")
+            return !(explicit === "1" && !entry.explicit) && sets(old).every((role) => sets(entry.type).includes(role))
+          })
+          if (valid && raises) state.approvals.add(`solo-floor:${id}:${entry.type}:${entry.explicit ? 1 : 0}`)
+        }
+        save()
+      }
+      if (started) return
       started = true
       for (const id of tickedItems(existsSync(ledger) ? readFileSync(ledger, "utf8") : "")) state.grandfathered.add(id)
       save()
     }
     // A helper's call never carries the notice; with no recorded orchestrator, any top-level session that is not a helper does.
-    const isOrchestrator = (sessionID: string) => orchestrators.size ? orchestrators.has(sessionID)
-      : !childParents.has(sessionID) && !state.helpers.has(sessionID)
+    const isOrchestrator = (sessionID: string) => solo()
+      ? /^\s*worker\s*:\s*thread\s+thr_[\w-]+\s*,\s*session\s+(ses_[\w-]+)\s*$/im.exec(readFileSync(cardPath, "utf8"))?.[1] === sessionID
+      : orchestrators.size ? orchestrators.has(sessionID) : !childParents.has(sessionID) && !state.helpers.has(sessionID)
     const arm = (sessionID: string) => {
       armed = true
       if (!activeRun(root) && (started || state.approvals.size || state.failures.size || state.sinceTick)) { // a fresh run: forget the last run's tick state
@@ -217,11 +278,12 @@ export default Plugin.define({
     } catch (error) { logFailure("event restoration", error) }
     state.approvals.clear() // replayed review rows may be forged; approvals come from storage only
     try {
-      const stored = await ctx.storage?.get(storeKey) as { approvals?: string[]; grandfathered?: string[]; started?: boolean; orchestrators?: string[] } | undefined
+      const stored = await ctx.storage?.get(storeKey) as { approvals?: string[]; grandfathered?: string[]; started?: boolean; orchestrators?: string[]; soloWorker?: string } | undefined
       for (const id of stored?.approvals ?? []) state.approvals.add(id)
       for (const id of stored?.grandfathered ?? []) state.grandfathered.add(id)
       for (const id of stored?.orchestrators ?? []) orchestrators.add(id)
       started = stored?.started === true
+      soloWorker = stored?.soloWorker ?? ""
     } catch (error) { logFailure("storage read", error) }
 
     const controller = new AbortController()
@@ -294,6 +356,7 @@ export default Plugin.define({
           if (event.type === "session.tool.failed" && typeof data.sessionID === "string" && typeof data.id === "string") {
             forget(`${data.sessionID}:${data.id}`)
             inFlight.delete(`${data.sessionID}:${data.id}`)
+            paced.delete(`${data.sessionID}:${data.id}`)
             spawnModels.delete(`${data.sessionID}:${data.id}`)
           }
           // A session that stopped has no calls in flight, even if a hook never saw their end.
@@ -387,6 +450,11 @@ export default Plugin.define({
           const verdicts = ((input as { verdicts?: Verdict[] }).verdicts ?? []).map((v) => ({ id: String(v.id), verdict: String(v.verdict) }))
           const actual = sessionAgents.get(context.sessionID)
           const problems = actual && helperRole(actual) !== helperRole(helper.agent) ? [`this session runs as ${actual}, not ${helper.agent}`] : verdictProblems(helper, verdicts)
+          if (solo()) {
+            const role = helperRole(helper.agent)
+            const expected = modelPolicy(readFileSync(cardPath, "utf8")).primary.get(role)
+            if (expected && helperModels.get(context.sessionID)?.model !== expected) problems.push(`${role} must use ${expected}`)
+          }
           if (problems.length) throw new Error(`hivecall_verdict: nothing recorded: ${problems.join("; ")}.`)
           verdicted.add(context.sessionID)
           emit(verdictEvent(helper.parentSessionID, `${context.sessionID}@${randomUUID()}`, helper, verdicts))
@@ -401,7 +469,7 @@ export default Plugin.define({
           orchestratorOnly(context.sessionID)
           const edit = input as LedgerEdit
           const path = activeLedger(root), before = toolText(path)
-          const result = editLedger(before, edit)
+          const result = editLedger(before, edit, solo())
           if ("error" in result) throw new Error(`hivecall_ledger: ${result.error}. Nothing was written.`)
           const id = iscId(edit.id)
           const problems = edit.action === "tick" ? tickProblems(result.text, id, state.approvals, state.grandfathered, root) : []
@@ -456,6 +524,30 @@ export default Plugin.define({
     await ctx.tool.hook("execute.before", (event) => {
       let violation: Violation | null = null, modelViolation: Violation | null = null
       const callID = `${event.sessionID}:${event.id}`
+      if (solo() && activeRun(root)) {
+        const card = readFileSync(cardPath, "utf8")
+        if (["subagent", "hivecall_verdict", "hivecall_ledger"].includes(event.tool) &&
+            /^\s*models\s*:\s*\S/im.test(card) && !/^\s*model reason\s*:\s*\S/im.test(card))
+          throw new Error("hivecall: model reason is required when models is set")
+        const rulesFile = /^\s*rules\s*:\s*(\S.*?)\s*$/im.exec(card)?.[1]
+        if (rulesFile) {
+          let custom: { block?: Array<{ tool: string; pattern: string; why: string }>; pace?: Array<{ tool_prefix: string; max_concurrent: number; min_gap_s: number; why: string }> }
+          try { custom = JSON.parse(readFileSync(resolve(root, rulesFile.replace(/^`|`$/g, "")), "utf8")) }
+          catch { throw new Error("hivecall: cannot read solo rules file") }
+          for (const rule of custom.block ?? []) {
+            const tool = rule.tool === "bash" && event.tool === "shell" ? "bash" : event.tool
+            if (tool === rule.tool && new RegExp(rule.pattern).test(JSON.stringify(event.input))) throw new Error(rule.why)
+          }
+          for (const rule of custom.pace ?? []) {
+            if (!event.tool.startsWith(rule.tool_prefix)) continue
+            const concurrent = [...paced.values()].filter((tool) => tool.startsWith(rule.tool_prefix)).length
+            if (concurrent >= rule.max_concurrent || Date.now() - (paceLast.get(rule.tool_prefix) ?? 0) < rule.min_gap_s * 1000)
+              throw new Error(rule.why)
+          }
+          for (const rule of custom.pace ?? []) if (event.tool.startsWith(rule.tool_prefix)) paceLast.set(rule.tool_prefix, Date.now())
+          if ((custom.pace ?? []).some((rule) => event.tool.startsWith(rule.tool_prefix))) paced.set(callID, event.tool)
+        }
+      }
       try { observeLedger() } catch (error) { logFailure("ledger observation", error) }
       inFlight.set(callID, event.sessionID)
       try {
@@ -483,6 +575,7 @@ export default Plugin.define({
               (brief.filled.includes("PROMISE") ? " Its PROMISE rows=- claims no items, so a qa PASS from it cannot tick anything; name the rows in the next brief." : ""))
           }
           const identity = helperIdentity(input)
+          if (solo()) identity.files = [...new Set([...String(input.prompt ?? "").matchAll(/(?:^|[\s`(=])((?:\/|\.{1,2}\/)?[\w@.-]+(?:\/[\w@.-]+)*)(?=$|[\s`"',;:)\]])/gm)].map((match) => match[1]))].join(",")
           // Open spawns of one parent and agent need distinct descriptions: the host's session title links each child to its brief.
           let description = String(input.description ?? "")
           const taken = new Set([...toolCalls].filter(([id, call]) => id.startsWith(`${event.sessionID}:`) && call.identity.agent === identity.agent).map(([, call]) => call.description))
@@ -501,7 +594,7 @@ export default Plugin.define({
             record({ type: "model-filled", sessionID: event.sessionID, agent, model })
           }
           const allowed = allowedModels(policy, agent)
-          if (model && !allowed.includes(model)) modelViolation = { id: "model-policy", key: `model-policy:${agent}:${model}`, cap: 1, message: "",
+          if (model && (!solo() || allowed.length > 0) && !allowed.includes(model)) modelViolation = { id: "model-policy", key: `model-policy:${agent}:${model}`, cap: 1, message: "",
             detail: allowed.length ? `${agent} may run on ${allowed.join(" or ")} (run card models: / backup models:)` : `the run card names no model for ${agent}` }
           if (model) spawnModels.set(callID, { agent, model })
           // The judge should not share the builder's model (P7): warn when qa or a reviewer runs on a model a builder used for its items.
@@ -567,7 +660,7 @@ export default Plugin.define({
       }
       if (violation) {
         // A blocked call never runs: drop what it registered, so a later spawn's helper is not mistaken for it.
-        inFlight.delete(callID); forget(callID); spawnModels.delete(callID)
+        inFlight.delete(callID); paced.delete(callID); forget(callID); spawnModels.delete(callID)
         throw new Error([rules.find((rule) => rule.id === violation?.id)?.message || violation.message, violation.detail && `(${violation.detail})`].filter(Boolean).join(" "))
       }
     })
@@ -615,6 +708,7 @@ export default Plugin.define({
     }
     await ctx.tool.hook("execute.after", (event) => {
       const callID = `${event.sessionID}:${(event as { id?: string }).id ?? ""}`
+      paced.delete(callID)
       try { observeLedger() } catch (error) { logFailure("ledger observation", error) }
       const closer = inFlightActor()
       inFlight.delete(callID)

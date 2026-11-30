@@ -2,6 +2,26 @@
 
 Read this at the start of every hivecall run, and again when resuming one.
 
+### Pre-approved solo run
+
+Whoever approved the outcome (the owner, or a tool acting for the owner) prepares the run card and checklist before the worker starts:
+
+```text
+mode: solo
+status: running
+goal: <approved outcome>
+ledger: .hivecall/checklist.html
+verification: .hivecall/verification/
+worker: thread thr_..., session ses_...
+kickoff: <approver>, outcome approved <date>
+watchdog: on, automation auto_...
+models: <role> -> <provider/model#variant>
+model reason: <reason for override>
+rules: <optional JSON path>
+```
+
+Omit `models:` and `model reason:` when no role needs an override. `rules:` is optional. An omitted mode or `mode: hivecall` keeps the orchestrator workflow.
+
 ## 1. Turn the owner's input into a goal contract
 
 The owner may give a free-form goal, a spec file, or an ISA.html. For clear input, draft this contract and plan, then wait for owner approval. Choose per item: when it cannot support a falsifiable Verification check, use [discovery.md](discovery.md); clear and find-out items can share a run. Do not wait for owner contract/plan approval for discovery; judge a plan only when needed. Planless discovery still needs a fresh qa `REPRODUCED` (or `PASS` on the item's check) for a reproduction/cause or fresh reviewer `SELECTED` on a cited non-bug finding (judge-proposal even for one option); cited research alone never ticks.

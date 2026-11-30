@@ -31,6 +31,13 @@ If a build-folder launch gives `APP_NOT_INSTALLED` or a menu bar window gives `W
 - If bounded capture is unavailable, crop tightly, close unrelated windows first, and retake or delete any artifact with private desktop content.
 - If only full-desktop capture is possible and would expose private content, return BLOCKED instead of saving it.
 
+## Saved tests
+
+- Mac saved tests are `agent-device` `.ad` scripts kept in the project repo in git.
+- Record with `agent-device open <App> --platform macos --session <name> --save-script=<repo path>.ad`, perform the flow, then run `agent-device close --session <name> --platform macos`.
+- End the script on a result assertion: a `wait` or `is` on the result.
+- Replay with `AGENT_DEVICE_MACOS_APP_BACKEND=native agent-device replay <file>.ad --platform macos` or `agent-device test`. Use saved tests for repeat checks only, never as primary proof of new work. A replay that drifts is FAIL or BLOCKED.
+
 ## Recovery
 
 | Symptom | One narrow fix |
