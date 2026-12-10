@@ -52,7 +52,7 @@ How the contract maps to the run:
 - Between items, pick the cheapest move that can raise the score (see HOW-TO-WORK.md).
 - **Every visual intent has a check.** If the spec has mocks, screenshots or a design doc, each screen they show is named by at least one item's check; otherwise add one before work starts.
 - **Write the check first.** An item without a check that can run on this machine gets one written before its worker starts. If none is possible, mark it "judged against spec" and cite the spec line, or owner-only. Do not block other items on it. Example: an app that cannot be built here cannot be checked here, so say that in the contract before work starts.
-- For an item that is a rule over many steps or over time, such as dates, reminders, or repeated actions, state the rule itself as the criterion and name a Tear test (see the `tear` skill) as its check.
+- **Rule checks.** When an item's criterion is a rule that must hold across many inputs, orders or states, its check is a Tear test by default (see the `tear` skill). Examples: nothing is lost or duplicated, counts and totals stay correct, state stays valid after any sequence of actions, input never crashes the parser. Skip it only when one example fully covers the rule (copy, styling, config, one fixed input), and write that reason in the contract.
 
 Ask one question: **"Open a PR at the end? (yes / no)"**. The watchdog is always on; never ask about it. On the clear-task route, contract approval plus that answer starts the run; on discovery, the answer authorizes the run without owner approval of the contract or plan.
 
