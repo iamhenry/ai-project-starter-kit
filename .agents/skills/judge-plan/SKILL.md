@@ -89,6 +89,7 @@ Return `REVISE_PLAN` regardless of score if any are true:
 - Mechanical is missing, vague (no named command), or not machine-checkable. Missing Mechanical on an older in-flight plan is `REVISE_PLAN`, not `ASK_USER`.
 - Falsifier is missing or does not name an observation that would disprove the Objective.
 - The combined Mechanical and Observable checks cannot distinguish the Objective from its Falsifier, or omit a distinct consequential failure mode of the change. Do not reject a simple UI plan solely because its Mechanical command is build/lint/typecheck when independent actual-path proof covers the behavior.
+- A rule-type acceptance criterion has neither a Tear check nor a stated reason to skip it.
 - Platform is `web`, `mobile-web`, `desktop`, `ios`, `android`, or `macos` and Observable is missing, `n/a`, or has no retained evidence path.
 - Platform is `web`, `mobile-web`, `desktop`, `ios`, `android`, or `macos` and Observable can be satisfied by a terminal, test runner, CI page, logs, source inspection, or another non-product substitute rather than the app-owned result of the Primary Flow.
 - The plan labels behavior available through a product UI or real consumer interface as `non-ui` because the changed implementation files are not UI files.
