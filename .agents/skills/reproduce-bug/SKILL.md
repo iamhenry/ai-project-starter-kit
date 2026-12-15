@@ -67,6 +67,7 @@ Prefer the smallest repro path that still proves the bug clearly.
 0. Check existing evidence first.
    - Before running anything, look at logs, recordings, and reports that already exist. If they show the failing state at the reported entry point, that can be the reproduction: cite it, mark it as reused, and skip a new run.
    - Existing evidence counts only if it matches the reported entry point and conditions. Otherwise treat it as a lead for the trigger, not as proof.
+   - Before writing steps from scratch, look for the repo's saved tests and test scripts (for example `.argent/e2e/`, `docs/testing.md`, `.maestro/`, e2e scripts in `package.json`) and reuse one that covers this flow, checking it still matches the candidate; if the repo has none, carry on as normal.
 
 1. Define the repro target.
    - State the exact behavior you are trying to trigger.
