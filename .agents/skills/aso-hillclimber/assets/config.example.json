@@ -9,6 +9,11 @@
     "research_app_id": "",
     "research_app_name": "Example App ASO Research YYYY-MM-DD"
   },
+  "asc": {
+    "analytics_profile": "",
+    "reports_dir": "",
+    "vendor_number": ""
+  },
   "business_model": "paid upfront $X | free trial N days then $X | free",
   "goal": {
     "metric": "sales",
