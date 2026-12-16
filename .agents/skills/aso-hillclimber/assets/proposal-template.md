@@ -41,7 +41,17 @@ Why:
 > 
 
 ## 5. What we expect
-Ranks (by tier), the goal metric, and the funnel math to reach it. Label all of it as estimates.
+Ranks (by tier), the goal metric, and the funnel math to reach it. Label all of it as estimates. State whether keywords alone can reach the goal and name the funnel step with the biggest drop; other levers are the owner's call.
+
+**Self-check**
+| Check | Result |
+|---|---|
+| Research rows with popularity ≥ 20 vs rows searched | |
+| Words in title, subtitle and keyword field checked against features | |
+| `check_metadata.py` result | |
+| Title/subtitle targets by tag | |
+| Already-live phrases and their capped tiers | |
+| Funnel source and window | |
 
 ## 6. How we'll judge it
 Day 0 = version live. At the next measure (7+ days): Astro ranks for phrases tagged Proposed; App Store Connect → Sources → App Store Search; goal metric.

@@ -36,7 +36,7 @@ asc screenshots list --app <APP_ID> --version <X.Y.Z> --locale en-US   # compare
 
 `--release-type MANUAL` is an example; copy the live version's release type and copyright.
 
-Analytics (`asc analytics ...`) needs an API key with the Analytics/Sales role and a vendor number. If the key lacks Analytics access, use this checklist at the start of every run that measures or sets a baseline. Skip it if the log already has these numbers for the exact window.
+Before reporting funnel data missing, use `asc.analytics_profile` (a read-only asc login with Analytics/Sales access) and/or `asc.reports_dir` (downloaded Sales and Analytics reports), plus `asc.vendor_number` from config. Ask for screenshots only when neither source is configured. If numbers remain unavailable, stop before judging a test. Use this checklist for screenshots at the start of every run that measures or sets a baseline; skip it if the log already has these numbers for the exact window.
 
 - Set the date picker at the top right to the window: since the last ship, or the last 90 days for a baseline. The card tooltip shows **Duration**.
 - For a one-market run, filter Analytics to that store's country, if available.
@@ -67,5 +67,6 @@ Tools used by this skill:
 | `manage_tag`, `set_keyword_tag`, `set_keyword_note` | Buckets and notes for human audit |
 
 Rank 1000 in Astro means "not in the top results" — report it as "not in top 50", never as a number.
+Confirm brand rank with `search_app_store`; tracked rank can lag after a rename.
 
-Save raw responses you rely on to `_ai/aso/<store>/runs/YYYY-MM-DD/evidence.json` so numbers in the proposal can be traced.
+Save raw responses you rely on, each with its call time, to `_ai/aso/<store>/runs/YYYY-MM-DD/evidence.json` so numbers in the proposal can be traced.

@@ -51,19 +51,19 @@ Every number this skill reports must come from a tool, not from memory or genera
 | Astro MCP | `list_apps` returns a result | Popularity, difficulty, ranks, top-10 apps, rating counts |
 | App Store Connect | `asc auth status --validate` passes | Live metadata, version, price, release date |
 
-If either check fails, **stop**. Report `BLOCKED: <source> unavailable — <error>` and do no research, scoring, or proposal. For any Astro error (rate limit, HTTP error, or timeout), include the count completed and "restart the Astro app"; never retry, resume, or fill in partial results. Don't fall back to web search, App Store pages, or estimates.
+If either check fails, **stop**. Report `BLOCKED: <source> unavailable — <error>` and do no research, scoring, or proposal. If an Astro validation error names its own input fix, fix the input once and continue. For any other Astro error (rate limit, HTTP error, or timeout), include the count completed and "restart the Astro app"; never retry, resume, or fill in partial results. Don't fall back to web search, App Store pages, or estimates.
 
-Funnel numbers (impressions, page views, downloads, sales) come from `asc analytics` or from App Store Connect screenshots the user provides. If neither is available, stop before judging a test; ranks alone can't decide the goal.
+Before reporting funnel numbers (impressions, page views, downloads, sales) missing, use the configured `asc.analytics_profile` and/or `asc.reports_dir`, plus `asc.vendor_number`. Ask for App Store Connect screenshots only when neither source is configured. If numbers remain unavailable, stop before judging a test; ranks alone can't decide the goal.
 
 While working:
-- Cite the source and date beside every number (`Astro 2026-11-04`, `ASC screenshot Aug 6–Nov 3`). Save the raw Astro responses to `_ai/aso/<store>/runs/YYYY-MM-DD/evidence.json`.
+- Cite the source and date beside every number (`Astro 2026-11-04`, `ASC screenshot Aug 6–Nov 3`). Save each raw Astro response with its call time to `_ai/aso/<store>/runs/YYYY-MM-DD/evidence.json`.
 - Call Astro MCP tools directly, one at a time, at most 20 Astro calls per minute total across all runs. Pause between every call; never batch or loop several calls inside one tool call without a pause, use scripts or background jobs, or retry. The server limit is 30 per rolling minute; hitting it can stop the MCP server until the Astro app is manually restarted.
 - Estimates (expected tiers, funnel math) must be labelled as estimates and built only from those numbers.
 
 ## Step 0 — Which run is this?
 
 - **Legacy memory at `_ai/aso/`**: use the root `config.json` to identify its store, then move its config, playbook, log, and runs into `_ai/aso/<store>/` before continuing. Preserve all log lines and run history; merge existing store history without overwriting it.
-- **No memory for this store** (new app or live app without `_ai/aso/<store>/`): create the store folder and its `config.json` and `playbook.json` from `assets/`. Run step 1: for a live app, use the live listing, Astro ranks and rank history for this store, and this store's Analytics data (use the screenshot checklist in `references/tools.md` if API access is unavailable), then set an ambitious target for the revenue the app needs, informed by the baseline; if the app is not live, ask for the initial goal in plain words. Record why in `goal.target_basis`. Log a `baseline`, then steps 2–8.
+- **No memory for this store** (new app or live app without `_ai/aso/<store>/`): create the store folder and its `config.json` and `playbook.json` from `assets/`. Run step 1: for a live app, use the live listing, Astro ranks and rank history for this store, and this store's Analytics data (use the sources and screenshot checklist in `references/tools.md`), then set an ambitious target for the revenue the app needs, informed by the baseline; if the app is not live, ask for the initial goal in plain words. Record why in `goal.target_basis`. Log a `baseline`, then steps 2–8.
 - **Existing store**: read all three files from `_ai/aso/<store>/`. Find the last `shipped` line and count days since it went live. Run step 1 and log a `measure`. Then, if the user wants a new change, steps 2–8 using the playbook.
 
 No fixed calendar. Measure whenever the user runs it. A measure under 7 days after going live is **early**: new metadata is still being indexed, so report ranks but don't drop phrases on it. Shipping a new change before the last one was measured is allowed; note `"previous_unmeasured": true` in the proposal line, since results will be mixed.
@@ -88,7 +88,7 @@ Live listing with `asc` (see `references/tools.md`): title, subtitle, keywords, 
 
 These bands are starting rules; the prediction hit rate decides whether they move.
 
-**Funnel** for the window (since the last ship, or the last 90 days for a baseline) from App Store Connect → Analytics, filtered to this store. Use **Sources → App Store Search** for impressions, product page views, and first-time downloads to judge keywords. Get the goal metric (sales by default) from this store's totals. If the API key lacks the Analytics role, follow the screenshot checklist in `references/tools.md`.
+**Funnel** for the window (since the last ship, or the last 90 days for a baseline) from App Store Connect → Analytics, filtered to this store. Use **Sources → App Store Search** for impressions, product page views, and first-time downloads to judge keywords. Get the goal metric (sales by default) from this store's totals. Use the configured sources or screenshot checklist in `references/tools.md`.
 
 **Ranks** from Astro (the real app, not the research app) for every phrase in the last `proposal` line and the playbook's keep/hold lists.
 
@@ -121,13 +121,14 @@ First run: `search_app_store` (limit 15) on 5–9 core job phrases. Keep apps th
 - For non-English markets, research in that market's language and culture: seed with how locals phrase the need and what local competitors use, not translations of English keywords. Keep English terms only where Astro shows locals search them.
 - Treat accented and unaccented spellings (e.g. `días` and `dias`) as separate candidates until Astro shows they behave the same.
 - Add: the user's "problem" phrasing ("help me sleep"), head term + extra word ("budget app for couples"), feature words from the app's user stories, the playbook's keep/hold list. Skip dropped phrases.
-- If a major shopping or holiday season in this store's market is about 2–8 weeks away and fits the app, add one seasonal phrase as a labelled experiment, with popularity ≥ 20; otherwise skip it. Look up holidays per market.
+- If a major shopping or holiday season in this store's market is about 2–8 weeks away and fits the app, add one seasonal phrase as a labelled subtitle experiment, with popularity ≥ 20 and a revisit-by date in its log line; otherwise skip it. Look up holidays per market.
 - Account for words already covered by listings the storefront reads; do not assume coverage from display-language support alone.
 - `add_keywords` to the research app in batches of ≤ 30. Pace all calls as described in the Gate.
 
 ## Step 5 — Score and bucket
 
 For every phrase with popularity ≥ 20, `search_app_store` limit 10 and record popularity, difficulty, small apps in top 10, which competitors rank top 10, and intent (**pass** = results are apps like ours, **mixed**, **reject**).
+Use the research app's fresh popularity row for scoring. Show the real app's row too, and flag a difference greater than 10.
 
 | Tag | Rule (maturity band: New; see step 1 for other bands) |
 |---|---|
@@ -144,20 +145,21 @@ For every phrase with popularity ≥ 20, `search_app_store` limit 10 and record 
 | B — 11–30 likely, top 10 possible | difficulty ≤ 50 and ≥ 4 small apps |
 | C — top 50 at best | anything else |
 
-Drop one tier when the phrase relies on the keyword field (Apple weights title > subtitle > keywords). Brand phrases: keep the current rank.
+Drop one tier when the phrase relies on the keyword field (Apple weights title > subtitle > keywords). A phrase whose words have been live for 14+ days and are not in the top 50 gets tier C at best. Brand phrases: keep the current rank.
 
 Write a note on each Climb/Stretch phrase in Astro (`set_keyword_note`: small apps + competitor ranks) and a one-line reason on notable drops.
 
 ## Step 6 — Product check
 
-Read the app's user stories or feature list. Remove phrases the app can't honestly satisfy (e.g. "photo editor" for an app with no editing). Borrow the competitors' *job* words, not their *format* words.
+Read the app's user stories or feature list. Check every word in the title, subtitle and keyword field, including words kept from the live listing. Remove phrases the app can't honestly satisfy (e.g. "photo editor" for an app with no editing). Pass this app's missing-feature terms to the script. Borrow the competitors' *job* words, not their *format* words.
 
 ## Step 7 — Proposal
 
 Write `_ai/aso/<store>/runs/YYYY-MM-DD/proposal.md` from `assets/proposal-template.md`: plain English, one table per field, each targeted phrase showing **now rank** and **expected tier**. Placement:
 
-- **Title (30):** brand + strongest honest job phrase + easiest real-search phrase.
-- **Subtitle (30):** next-best phrases, readable at a glance.
+- **Title (30):** brand + honest job and real-search phrases tagged Climb now or Stretch for the app's band, except a top-10 phrase the hard rule keeps.
+- **Subtitle (30):** next-best Climb now or Stretch phrases, readable at a glance, except a top-10 phrase the hard rule keeps. Across title and subtitle, include 1–2 higher-popularity Stretch phrases when one exists.
+- A Later phrase may form as a by-product, but gets no tier.
 - **Keywords (100):** single words, commas, no spaces, no repeats of title/subtitle words, no plurals of existing words. Apple combines words across all three fields.
   - Free space: remove words already in the title or subtitle (Apple counts each word once across the three fields) and words that add nothing.
   - Fill with words that combine with title or subtitle words into phrases with popularity >= 20; the individual words need not reach 20 alone.
@@ -174,6 +176,7 @@ For multiple listings, work in order: primary listing first, then hub listings r
 
 The script checks supplied listing lengths, repeated words, supplied names, categories and missing-feature terms, and target popularity when supplied. It warns about possible plurals. Provide missing-feature terms from this app's own feature files, not a generic list. The model must judge intent, native wording, reach, rank realism and plural warnings; a clean check does not prove those claims. Apple's [product page guidance](https://developer.apple.com/app-store/product-page/) advises against duplicate words, category names, “app” and plurals in keywords.
 
+State whether keywords alone can reach the goal from the funnel math, and name the funnel step with the biggest drop; other levers are the owner's call. Fill the template's self-check before asking for review.
 Tag every targeted phrase **Proposed**. Append a `proposal` line to `log.jsonl` with the metadata and each phrase's predicted tier. Ask the human to approve.
 
 ## Step 8 — Ship and record
