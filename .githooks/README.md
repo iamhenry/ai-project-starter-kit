@@ -5,7 +5,7 @@ The hook checks are separate, so you can tune one without touching the others:
 | File | Blocks | Runs on |
 |---|---|---|
 | `checks/secrets.sh` | built-in API-key and private-key rules, committed `.env` files, private-detail warnings | staged files at commit; every commit being pushed |
-| `checks/private.sh` | home paths, BB IDs, real emails, private hosts, trace files, ignored files and large files | every commit being pushed |
+| `checks/private.sh` | home paths, BB IDs, real emails, private hosts, trace files and ignored files | every commit being pushed |
 | `gitleaks` | broader secret patterns; values are hidden in hook output | staged files at commit; every commit being pushed, when installed |
 | `./check` | the repository's executable top-level check script | at commit, when present |
 | `commit-msg` | keys pasted into the commit message | every commit message |
@@ -92,12 +92,13 @@ addresses; `user@example.com`, `user@example.org`, `user@example.net`,
 `user@name.test`, `user@name.localhost`, and `git@github.com` pass),
 `private-host` (`*.ts.net` except `example.ts.net`, and this machine's hostname
 read when the hook runs), `trace-file` (`*.jsonl`, `*.ndjson`, or paths with a
-`traces/`, `transcripts/`, or `sessions/` folder), `ignored-file` (a force-added
-path ignored by this repo's `.gitignore`), and `large-file` (over 200 KB).
+`traces/`, `transcripts/`, or `sessions/` folder; ASO tool logs at
+`_ai/aso/*/log.jsonl` are not flagged), and `ignored-file` (a force-added
+path ignored by this repo's `.gitignore`).
 
 At commit time, these private-detail checks remain warnings; private IPs also
 remain warnings. `.githooks/skip` exempts line rules only. Path rules
-(`trace-file`, `ignored-file`, `large-file`) need an exception in the repo-root
+(`trace-file`, `ignored-file`) need an exception in the repo-root
 `.githooks-allow` file. Each line must have a path or glob, rule, and reason:
 `<path-or-glob> <rule> # reason`. A line without a reason is ignored and
 reported. For example: `fixtures/sample.jsonl trace-file # synthetic test data, no real users`.
