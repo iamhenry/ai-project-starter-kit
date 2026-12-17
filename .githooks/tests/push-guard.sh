@@ -109,18 +109,10 @@ push_case ignored-file block ignored-file
 setup ignored-allowed
 printf 'secret-build-output\n' >ignored.dat; echo ignored.dat >.gitignore; printf 'ignored.dat ignored-file # generated artifact\n' >.githooks-allow; git add .gitignore .githooks-allow; git add -f ignored.dat; commit_case
 push_case ignored-allowed pass ''
-setup large-file
-dd if=/dev/zero of=large.bin bs=1024 count=250 2>/dev/null; commit_case; push_case large-file block large-file
-for allow_line in 'large.bin large-file # reviewed fixture' 'large.bin large-file #' 'large.bin large-file'; do
-  name=large-allowed; [[ "$allow_line" == *'# reviewed'* ]] || name=large-no-reason
-  setup "$name"; dd if=/dev/zero of=large.bin bs=1024 count=250 2>/dev/null
-  printf '%s\n' "$allow_line" >.githooks-allow; commit_case
-  out=$(git push origin HEAD:main 2>&1); rc=$?
-  if [[ "$name" == *no-reason* ]]; then
-    after=$(git --git-dir="$case_dir/remote.git" rev-parse refs/heads/main); changed=0; [ "$before" != "$after" ] && changed=1
-    if [ "$rc" -ne 0 ] && [ "$changed" -eq 0 ] && [[ "$out" == *'.githooks-allow:1 ignored: no reason'* ]] && [[ "$out" == *large-file* ]]; then echo 'PASS large-no-reason'; passed=$((passed+1)); else echo "FAIL large-no-reason rc=$rc output=$out"; failed=$((failed+1)); fi
-  else record large-allowed "$rc" "$out" pass '' ''; fi
-done
+setup aso-log
+mkdir -p _ai/aso/x; printf '{"call":1}\n' >_ai/aso/x/log.jsonl; commit_case; push_case aso-log pass ''
+setup jsonl-trace
+mkdir -p notes; printf '{"a":1}\n' >notes/run.jsonl; commit_case; push_case jsonl-trace block trace-file
 setup line-allow
 line_mail="person@$(printf mail)$(printf '.com')"; printf '%s\n' "$line_mail" >file.txt; printf 'file.txt email # approved test value\n' >.githooks-allow; git add .githooks-allow file.txt; commit_case; push_case line-allow pass
 

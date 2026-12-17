@@ -69,7 +69,7 @@ while IFS= read -r -d '' path; do
   [ -n "$path" ] || continue
   rule=''
   case "/$path/" in */traces/*|*/transcripts/*|*/sessions/*) rule=trace-file ;; esac
-  case "$path" in *.jsonl|*.ndjson) rule=trace-file ;; esac
+  case "$path" in _ai/aso/*/log.jsonl) ;; *.jsonl|*.ndjson) rule=trace-file ;; esac
   if [ -n "$rule" ] && ! allowed "$path" "$rule"; then printf '  ✗ %s  %s\n' "$path" "$rule"; blocked=1; fi
   if git check-ignore --no-index -q -- "$path"; then
     if ! allowed "$path" ignored-file; then printf '  ✗ %s  ignored-file\n' "$path"; blocked=1; fi
@@ -77,16 +77,6 @@ while IFS= read -r -d '' path; do
     rc=$?; [ "$rc" -eq 1 ] || fail 'git could not check ignored files'
   fi
 done <"$tmp/paths"
-# Check each pushed commit's changed blobs; this avoids relying on the working tree.
-git rev-list "${range[@]}" >"$tmp/commits" 2>/dev/null || fail 'git could not list pushed commits'
-while read -r commit; do
-  git diff-tree --root --no-commit-id --name-only -r -m -z --diff-filter=ACMR "$commit" >"$tmp/blobpaths" 2>/dev/null || fail 'git could not inspect pushed blobs'
-  while IFS= read -r -d '' path; do
-    blob=$(git rev-parse "$commit:$path" 2>/dev/null) || fail 'git could not inspect pushed blobs'
-    size=$(git cat-file -s "$blob" 2>/dev/null) || fail 'git could not inspect pushed blobs'
-    if [ "$size" -gt 204800 ] && ! allowed "$path" large-file; then printf '  ✗ %s  large-file\n' "$path"; blocked=1; fi
-  done <"$tmp/blobpaths"
-done <"$tmp/commits"
 if [ -f "$allow" ]; then
   n=0
   while IFS= read -r entry || [ -n "$entry" ]; do

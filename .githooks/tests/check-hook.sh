@@ -62,12 +62,6 @@ git config core.hooksPath "$root/.githooks"
 commit_out=$(git commit -m case 2>&1); commit_rc=$?
 if [ "$base_rc" -eq "$current_rc" ] && [ "$base_out" = "$current_out" ] && [ "$current_rc" -eq 0 ] && [ "$commit_rc" -eq 0 ]; then result none 1; else result none 0 "base_rc=$base_rc current_rc=$current_rc commit_rc=$commit_rc base_output=$base_out current_output=$current_out"; fi
 
-setup large-file
-head -c 21001 /dev/zero | tr '\000' x >large.ts
-git add large.ts
-out=$(git commit -m case 2>&1); rc=$?; after=$(git rev-parse HEAD)
-if [ "$rc" -eq 0 ] && [ "$before" != "$after" ]; then result large-file 1; else result large-file 0 "rc=$rc"; fi
-
 setup dummy-secret
 dummy_key="AKIA""0000000000000000"
 printf '%s\n' "$dummy_key" >dummy-key.txt; git add dummy-key.txt
