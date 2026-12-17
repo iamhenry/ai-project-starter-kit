@@ -2,8 +2,7 @@
 name: build
 description: Default primary Build agent with full tool access
 mode: all
-model: anthropic/claude-sonnet-5-5
-variant: medium
+tools: [read_file, edit_file, write_file, run_command, send_message]
 ---
 
 Default primary Build agent with full tool access.
