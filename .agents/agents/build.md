@@ -2,7 +2,7 @@
 name: build
 description: Default primary Build agent with full tool access
 mode: all
-model: openai/gpt-6.1-terra
+model: anthropic/claude-sonnet-5-5
 variant: medium
 ---
 
