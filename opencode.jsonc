@@ -1,5 +1,364 @@
 {
   "$schema": "https://opencode.ai/config.json",
+  "agent": {
+    "orchestrator": {
+      "permission": {
+        "bash": {
+          "agy": "deny",
+          "agy *": "deny",
+          "*/agy*": "deny",
+          "*env *agy*": "deny",
+          "*=* agy*": "deny",
+          "gemini": "deny",
+          "gemini *": "deny",
+          "*/gemini*": "deny",
+          "*env *gemini*": "deny",
+          "*=* gemini*": "deny",
+          "*tmux send-keys*agy*": "deny",
+          "*tmux send-keys*gemini*": "deny",
+          "*sh -c*agy*": "deny",
+          "*sh -c*gemini*": "deny"
+        }
+      }
+    },
+    "bb-supervisor": {
+      "permission": {
+        "bash": {
+          "agy": "deny",
+          "agy *": "deny",
+          "*/agy*": "deny",
+          "*env *agy*": "deny",
+          "*=* agy*": "deny",
+          "gemini": "deny",
+          "gemini *": "deny",
+          "*/gemini*": "deny",
+          "*env *gemini*": "deny",
+          "*=* gemini*": "deny",
+          "*tmux send-keys*agy*": "deny",
+          "*tmux send-keys*gemini*": "deny",
+          "*sh -c*agy*": "deny",
+          "*sh -c*gemini*": "deny"
+        }
+      }
+    },
+    "atlas": {
+      "permission": {
+        "bash": {
+          "agy": "deny",
+          "agy *": "deny",
+          "*/agy*": "deny",
+          "*env *agy*": "deny",
+          "*=* agy*": "deny",
+          "gemini": "deny",
+          "gemini *": "deny",
+          "*/gemini*": "deny",
+          "*env *gemini*": "deny",
+          "*=* gemini*": "deny",
+          "*tmux send-keys*agy*": "deny",
+          "*tmux send-keys*gemini*": "deny",
+          "*sh -c*agy*": "deny",
+          "*sh -c*gemini*": "deny"
+        }
+      }
+    },
+    "voyager": {
+      "permission": {
+        "bash": {
+          "agy": "deny",
+          "agy *": "deny",
+          "*/agy*": "deny",
+          "*env *agy*": "deny",
+          "*=* agy*": "deny",
+          "gemini": "deny",
+          "gemini *": "deny",
+          "*/gemini*": "deny",
+          "*env *gemini*": "deny",
+          "*=* gemini*": "deny",
+          "*tmux send-keys*agy*": "deny",
+          "*tmux send-keys*gemini*": "deny",
+          "*sh -c*agy*": "deny",
+          "*sh -c*gemini*": "deny"
+        }
+      }
+    },
+    "pr-reviewer": {
+      "permission": {
+        "bash": {
+          "agy": "deny",
+          "agy *": "deny",
+          "*/agy*": "deny",
+          "*env *agy*": "deny",
+          "*=* agy*": "deny",
+          "gemini": "deny",
+          "gemini *": "deny",
+          "*/gemini*": "deny",
+          "*env *gemini*": "deny",
+          "*=* gemini*": "deny",
+          "*tmux send-keys*agy*": "deny",
+          "*tmux send-keys*gemini*": "deny",
+          "*sh -c*agy*": "deny",
+          "*sh -c*gemini*": "deny"
+        }
+      }
+    },
+    "build": {
+      "description": "Default primary Build agent with full tool access",
+      "mode": "all",
+      "model": "anthropic/claude-sonnet-5-5",
+      "variant": "medium",
+      "prompt": "{file:~/.config/opencode/agents/build.md}",
+      "permission": {
+        "bash": {
+          "*": "allow",
+          "agy": "deny",
+          "agy *": "deny",
+          "*/agy*": "deny",
+          "*env *agy*": "deny",
+          "*=* agy*": "deny",
+          "gemini": "deny",
+          "gemini *": "deny",
+          "*/gemini*": "deny",
+          "*env *gemini*": "deny",
+          "*=* gemini*": "deny",
+          "*tmux send-keys*agy*": "deny",
+          "*tmux send-keys*gemini*": "deny",
+          "*sh -c*agy*": "deny",
+          "*sh -c*gemini*": "deny"
+        }
+      }
+    },
+    "general": {
+      "description": "Default general agent",
+      "mode": "subagent",
+      "model": "openai/gpt-6.1-terra",
+      "variant": "medium",
+      "prompt": "{file:~/.config/opencode/agents/general.md}",
+      "permission": {
+        "bash": {
+          "*": "allow",
+          "agy": "deny",
+          "agy *": "deny",
+          "*/agy*": "deny",
+          "*env *agy*": "deny",
+          "*=* agy*": "deny",
+          "gemini": "deny",
+          "gemini *": "deny",
+          "*/gemini*": "deny",
+          "*env *gemini*": "deny",
+          "*=* gemini*": "deny",
+          "*tmux send-keys*agy*": "deny",
+          "*tmux send-keys*gemini*": "deny",
+          "*sh -c*agy*": "deny",
+          "*sh -c*gemini*": "deny"
+        }
+      }
+    },
+    "plan": {
+      "description": "Read-only analysis and planning agent with safe bash commands and web search.",
+      "mode": "all",
+      "model": "anthropic/claude-opus-5-5",
+      "variant": "medium",
+      "prompt": "{file:~/.config/opencode/agents/plan.md}",
+      "tools": {
+        "write": false,
+        "edit": false,
+        "read": true,
+        "grep": true,
+        "glob": true,
+        "list": true,
+        "bash": true,
+        "webfetch": true,
+        "websearch": true,
+        "todowrite": true,
+        "todoread": true
+      },
+      "permission": {
+        "edit": "deny",
+        "bash": {
+          "rmdir *": "deny",
+          "mv *": "deny",
+          "sudo *": "deny",
+          "dd *": "deny",
+          "mkfs*": "deny",
+          "chmod -R*": "deny",
+          "chown -R*": "deny",
+          "> *": "deny",
+          "cat *": "deny",
+          "*<<*": "deny",
+          "truncate *": "deny",
+          "git reset*": "deny",
+          "git clean*": "deny",
+          "git rebase*": "deny",
+          "git branch -D*": "deny",
+          "git reflog expire*": "deny",
+          "git update-ref*": "deny",
+          "git merge*": "deny",
+          "git pull*": "deny",
+          "git checkout*": "deny",
+          "git switch*": "deny",
+          "git restore*": "deny",
+          "git add*": "deny",
+          "git rm*": "deny",
+          "gh pr checkout*": "deny",
+          "gh pr update-branch*": "deny",
+          "gh pr create*": "deny",
+          "gh pr merge*": "deny",
+          "gh pr close*": "deny",
+          "gh pr edit*": "deny",
+          "gh pr reopen*": "deny",
+          "gh pr ready*": "deny",
+          "gh pr review*": "deny",
+          "gh pr comment*": "deny",
+          "gh pr lock*": "deny",
+          "gh pr unlock*": "deny",
+          "gh repo clone*": "deny",
+          "gh repo create*": "deny",
+          "gh repo delete*": "deny",
+          "gh repo fork*": "deny",
+          "gh repo sync*": "deny",
+          "npm install*": "deny",
+          "git commit*": "ask",
+          "git push*": "ask",
+          "rm *": "ask",
+          "*": "allow",
+          "agy": "deny",
+          "agy *": "deny",
+          "*/agy*": "deny",
+          "*env *agy*": "deny",
+          "*=* agy*": "deny",
+          "gemini": "deny",
+          "gemini *": "deny",
+          "*/gemini*": "deny",
+          "*env *gemini*": "deny",
+          "*=* gemini*": "deny",
+          "*tmux send-keys*agy*": "deny",
+          "*tmux send-keys*gemini*": "deny",
+          "*sh -c*agy*": "deny",
+          "*sh -c*gemini*": "deny"
+        },
+        "webfetch": "allow"
+      }
+    },
+    "qa": {
+      "description": "Independent verification of the claimed user or consumer outcome. Returns PASS, FAIL, or BLOCKED with evidence on disk. Does not implement. Do not use for code-quality review or GitHub PRs.",
+      "mode": "subagent",
+      "model": "openai/gpt-6.1-terra",
+      "variant": "medium",
+      "prompt": "{file:~/.config/opencode/agents/qa.md}",
+      "tools": {
+        "write": true,
+        "edit": true,
+        "read": true,
+        "grep": true,
+        "glob": true,
+        "list": true,
+        "bash": true,
+        "webfetch": false,
+        "websearch": false
+      },
+      "permission": {
+        "bash": {
+          "rmdir *": "deny",
+          "mv *": "deny",
+          "sudo *": "deny",
+          "dd *": "deny",
+          "mkfs*": "deny",
+          "chmod -R*": "deny",
+          "chown -R*": "deny",
+          "git reset*": "deny",
+          "git clean*": "deny",
+          "git rebase*": "deny",
+          "git commit*": "deny",
+          "git push*": "deny",
+          "rm *": "ask",
+          "*": "allow",
+          "agy": "deny",
+          "agy *": "deny",
+          "*/agy*": "deny",
+          "*env *agy*": "deny",
+          "*=* agy*": "deny",
+          "gemini": "deny",
+          "gemini *": "deny",
+          "*/gemini*": "deny",
+          "*env *gemini*": "deny",
+          "*=* gemini*": "deny",
+          "*tmux send-keys*agy*": "deny",
+          "*tmux send-keys*gemini*": "deny",
+          "*sh -c*agy*": "deny",
+          "*sh -c*gemini*": "deny"
+        }
+      }
+    },
+    "reviewer": {
+      "description": "Independent review agent. For code quality, returns APPROVE_CODE, REVISE_CODE, or ASK_USER. For judge-proposal and judge-plan checkpoints, judges task artifacts and writes back the skill-defined verdict section. Does not implement. Do not use for GitHub PRs (pr-reviewer) or user-flow proof.",
+      "mode": "subagent",
+      "model": "openai/gpt-6.1-sol",
+      "variant": "high",
+      "prompt": "{file:~/.config/opencode/agents/reviewer.md}",
+      "tools": {
+        "write": true,
+        "edit": true,
+        "read": true,
+        "grep": true,
+        "glob": true,
+        "list": true,
+        "bash": true,
+        "webfetch": false,
+        "websearch": false
+      },
+      "permission": {
+        "bash": {
+          "rmdir *": "deny",
+          "mv *": "deny",
+          "sudo *": "deny",
+          "dd *": "deny",
+          "mkfs*": "deny",
+          "chmod -R*": "deny",
+          "chown -R*": "deny",
+          "> *": "deny",
+          "truncate *": "deny",
+          "git reset*": "deny",
+          "git clean*": "deny",
+          "git rebase*": "deny",
+          "git commit*": "deny",
+          "git push*": "deny",
+          "git checkout*": "deny",
+          "git switch*": "deny",
+          "git stash*": "deny",
+          "git merge*": "deny",
+          "git add*": "deny",
+          "git restore*": "deny",
+          "git apply*": "deny",
+          "git cherry-pick*": "deny",
+          "npm install*": "deny",
+          "npm i *": "deny",
+          "pnpm install*": "deny",
+          "pnpm add*": "deny",
+          "yarn add*": "deny",
+          "agent-browser*": "deny",
+          "kill *": "deny",
+          "pkill*": "deny",
+          "rm *": "ask",
+          "*": "allow",
+          "agy": "deny",
+          "agy *": "deny",
+          "*/agy*": "deny",
+          "*env *agy*": "deny",
+          "*=* agy*": "deny",
+          "gemini": "deny",
+          "gemini *": "deny",
+          "*/gemini*": "deny",
+          "*env *gemini*": "deny",
+          "*=* gemini*": "deny",
+          "*tmux send-keys*agy*": "deny",
+          "*tmux send-keys*gemini*": "deny",
+          "*sh -c*agy*": "deny",
+          "*sh -c*gemini*": "deny"
+        }
+      }
+    }
+  },
+  // Direct CLI deny applies to build, general, plan, qa, reviewer only; Antigravity runs only as a BB acp thread. Maps repeat it after "*": "allow" (last match wins).
   "agents": {
     "title": {
       "model": "opencode/big-pickle"

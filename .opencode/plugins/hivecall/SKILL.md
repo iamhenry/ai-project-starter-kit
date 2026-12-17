@@ -74,6 +74,8 @@ BB mirrors of native helpers are matched through read-only metadata in the defau
 
   The project stamp, sent immediately before the spawn, arms the agent for the new thread's first turn; the thread stamp, sent right after the spawn returns its id, pins it for later turns. The project stamp is sticky: it stays until replaced, so re-stamp the project with the next helper's role immediately before every Route B spawn, even when the role is unchanged, and start Route B helpers one at a time. The plugin counts a pin only when it is sent exactly as above, as its own command (nothing chained before or after it), prints `{"ok": true}`, and names the role the brief's `agent: <role>` line names; so keep that line in every Route B brief and pass `--project`. A project stamp counts only for the spawn that comes right after it. Without `--provider opencode --model <model>`, BB may use another provider or a model with no credits.
 
+- **Route C, Antigravity (only when the run card's `models:` line names `acp-agy-<role>/...`).** Spawn a BB thread with `--provider acp-agy-<role> --model <model> --permission-mode full --visibility visible`. No agent pin, so its `VERDICT` lines do not count; use it for evidence. Direct `agy`/`gemini` in bash is denied by the kit's `opencode.jsonc`.
+
 ## Worktree lanes (optional)
 
 Use when parallel lanes would otherwise share a checkout. One lane = one visible BB child thread with its own worktree, branched from the orchestrator's branch: Route B (Starting helpers) plus `--new-environment worktree`.
