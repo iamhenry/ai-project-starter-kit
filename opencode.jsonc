@@ -156,8 +156,8 @@
     "plan": {
       "description": "Read-only analysis and planning agent with safe bash commands and web search.",
       "mode": "all",
-      "model": "anthropic/claude-opus-5-5",
-      "variant": "medium",
+      "model": "anthropic/claude-opus-5-6",
+      "variant": "low",
       "prompt": "{file:~/.config/opencode/agents/plan.md}",
       "tools": {
         "write": false,

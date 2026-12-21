@@ -2,7 +2,7 @@
 name: orchestrator
 description: Strategic workflow orchestrator that breaks complex work into isolated tasks and stitches back bounded evidence packets
 mode: primary
-model: anthropic/claude-opus-5-5
+model: anthropic/claude-opus-5-6
 variant: low
 color: "#ffa500"
 tools:

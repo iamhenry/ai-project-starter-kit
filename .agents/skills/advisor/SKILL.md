@@ -27,7 +27,7 @@ Five advisors answer the same neutral brief, separately. You compare them. The v
      --title "Advisor (<name>): <short topic>" --prompt "$(cat <brief-file>)"
    ```
 
-   Resolve ids with `bb thread show --self --json`; if that fails, find the current thread per the BB delegation rules. Never omit the parent. Default models and levels, unless the user names others: `openai/gpt-6.1-sol` high, `anthropic/claude-opus-5-5` high, `anthropic/claude-sonnet-5-5` high, `ollama-cloud/deepseek-v4.1-flash:1017` high, `anthropic/claude-fable-5-1` low. Check `bb provider models opencode` if one is missing.
+   Resolve ids with `bb thread show --self --json`; if that fails, find the current thread per the BB delegation rules. Never omit the parent. Default models and levels, unless the user names others: `openai/gpt-6.1-sol` high, `anthropic/claude-opus-5-6` high, `anthropic/claude-sonnet-5-6` high, `ollama-cloud/deepseek-v4.1-flash:1017` high, `anthropic/claude-fable-5-1` low. Check `bb provider models opencode` if one is missing.
 4. **Do not wait or poll.** Tell the user the five threads started and end the turn. Continue when completion notices arrive. Read full answers with `bb thread output <id>`.
 5. **Synthesize yourself** per the playbook. Advisors return raw answers only; you, the parent agent, compare them. Attribute views to models only in the synthesis, never in a later brief.
 

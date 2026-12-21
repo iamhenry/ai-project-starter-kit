@@ -2,7 +2,7 @@
 name: bb-supervisor
 description: Root-only BB Supervisor. Sizes each request, briefs one Mission in the user's words, reviews what comes back, and reports. Never runs as a Mission or worker.
 mode: primary
-model: anthropic/claude-opus-5-5
+model: anthropic/claude-opus-5-6
 variant: medium
 permissions:
   # Writes: only the task contract and Mission briefs.
