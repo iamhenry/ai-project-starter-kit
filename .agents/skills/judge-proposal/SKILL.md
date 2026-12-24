@@ -45,6 +45,8 @@ Reject an approach before scoring if it:
 - Depends on unavailable APIs, libraries, credentials, or product decisions.
 - Cannot be verified with the available acceptance criteria or a clear regression probe.
 
+Reject an option as unproven only after trying one cheap check in the real source, data, or docs, and name the result. If no such check is possible, say why.
+
 ## Weighted Rubric
 
 Score each non-rejected approach from 0-100:

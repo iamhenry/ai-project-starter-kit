@@ -1,6 +1,6 @@
 ---
 name: judge-plan
-description: Lean standalone gate for reviewing create-issue plan artifacts before implementation. Use after `{ISSUE_DIR}/plan.md` exists to check format, proposal fidelity, actionability, and ETHOS alignment without doing architecture review or implementation.
+description: Lean standalone gate for reviewing create-issue plan artifacts before implementation. Use after `{ISSUE_DIR}/plan.md` exists to check format, proposal fidelity, actionability, soundness, and ETHOS alignment without doing architecture review or implementation.
 ---
 
 # Judge Plan
@@ -13,6 +13,7 @@ Keep the scope narrow:
 
 - Check whether agents can safely execute the plan.
 - Confirm the plan follows the selected proposal from `issue.md`, using research as supporting evidence if needed.
+- Confirm the plan is sound against the code it cites: a plan that faithfully follows its selected approach can still fail.
 - Catch malformed markdown, missing required structure, vague tasks, and obvious ETHOS drift.
 - Write the decision back into `plan.md`.
 
@@ -27,6 +28,7 @@ Read only these artifacts when available:
 - `{ISSUE_DIR}/research/*.md`
 - `_ai/docs/ETHOS.md`
 - `.agents/commands/workflow/01-plan/02-create-issue.md` as the structural reference
+- The code the plan cites, its direct callers, and nearby code of the same kind, only to answer the soundness questions below
 
 If the task directory or `plan.md` is missing, return `ASK_USER` with the missing artifact and its owner (`gather-context` for the directory, `create-issue` for the plan). The caller routes bounded repair from approved context rather than asking the user to author it. Missing intent or permission still requires a user decision.
 
@@ -94,6 +96,13 @@ Return `REVISE_PLAN` regardless of score if any are true:
 - Platform is `web`, `mobile-web`, `desktop`, `ios`, `android`, or `macos` and Observable can be satisfied by a terminal, test runner, CI page, logs, source inspection, or another non-product substitute rather than the app-owned result of the Primary Flow.
 - The plan labels behavior available through a product UI or real consumer interface as `non-ui` because the changed implementation files are not UI files.
 - The task changes user or consumer-observable behavior but the plan permits completion from Mechanical evidence alone.
+- Any soundness question below shows a real problem. Answer each in one line in the notes, with evidence (file:line or artifact):
+  - Root cause: does the plan fix the proven cause, or only the symptom?
+  - Loss: for each piece of user data or visible content the shipped change can delete, hide, or overwrite, does the plan name what is lost and where the surviving copy lives? Check that copy in the code. No other copy, and the plan does not say so, is a fail.
+  - Siblings: does the same flaw exist in nearby code, and does the plan fix it or say why not?
+  - Size: is there a smaller version with the same guarantees?
+
+A soundness fail needs concrete evidence of the problem, not a worry. A request or approach to remove or clean up does not excuse a loss the plan does not name; the owner can only accept a loss they were told about. Resets of test data on a simulator, test device, or throwaway account are not a loss. A sibling left out with a reason, or a small size preference, is a note, not a fail.
 
 Return `APPROVE_PLAN` when no hard fail applies and the score is 85 or higher.
 
@@ -157,7 +166,7 @@ After writing `plan.md`, return this exact structure in chat:
 
 - Do not edit application code.
 - Do not implement the plan.
-- Do not broaden into architecture review or redesign.
+- Do not broaden into architecture review or redesign; the soundness questions are the only code-level check.
 - Do not create helper files, references, or separate review artifacts.
 - Do not commit changes.
-- Keep review notes concise and tied to the artifacts.
+- Keep review notes concise and tied to the artifacts or cited code.
