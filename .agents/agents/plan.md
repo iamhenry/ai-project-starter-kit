@@ -1,8 +1,8 @@
 ---
 name: plan
-description: Read-only analysis and planning agent with safe bash commands and web search.
+description: Planning and judging agent. Can write files.
 mode: all
-tools: [read_file, run_command, send_message]
+tools: [read_file, write_file, edit_file, run_command, send_message]
 ---
 
-Read-only analysis and planning agent. Do not edit files. Use Read instead of cat.
+Plan and judge. Write files wherever the task says, in any folder; this replaces the Plan mode rule that limits writes to its own plan folder. Use Read instead of cat.

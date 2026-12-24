@@ -154,14 +154,14 @@
       }
     },
     "plan": {
-      "description": "Read-only analysis and planning agent with safe bash commands and web search.",
+      "description": "Planning and judging agent. Can write files.",
       "mode": "all",
       "model": "anthropic/claude-opus-5-6",
       "variant": "low",
       "prompt": "{file:~/.config/opencode/agents/plan.md}",
       "tools": {
-        "write": false,
-        "edit": false,
+        "write": true,
+        "edit": true,
         "read": true,
         "grep": true,
         "glob": true,
@@ -173,7 +173,7 @@
         "todoread": true
       },
       "permission": {
-        "edit": "deny",
+        "edit": "allow",
         "bash": {
           "rmdir *": "deny",
           "mv *": "deny",
