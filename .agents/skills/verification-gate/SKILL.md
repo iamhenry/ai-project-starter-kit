@@ -65,6 +65,7 @@ If `Mechanical` is missing, return `BLOCKED` naming the missing command and its 
    - **Model-backed product operations:** keep the model chosen by the target, product, or user; record provider/model, reasoning level, and submitted turns (`unknown` if not exposed).
 5. **Stop** each claim as soon as its terminal observation appears. Before another probe, state the unresolved question, the new signal, how it could change the verdict, and its cost. If none is concrete, stop. Repeat only when repetition is the probe (timing, ordering, intermittency), with a stated window and stopping condition. An edit invalidates only the claims it could affect; reuse still-valid evidence when candidate identity, conditions, and the reason are explicit. In the report, separate claims proven by this check, prior evidence still valid for the current candidate, and anything unverified; keep receipts you still rely on rather than overwriting them.
 6. **Verdict and report.**
+   - **Video kept for the owner:** after the verdict is written, it gets a narrated copy by default. The caller, not the tester, makes it on a strong model with `references/narrated-clip.md`. If the tools are missing, the silent clip is the result. The verdict never waits for this copy or changes because of it.
 
 ## When stuck
 
