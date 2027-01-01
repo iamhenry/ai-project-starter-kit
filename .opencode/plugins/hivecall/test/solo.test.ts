@@ -107,17 +107,23 @@ test("orchestrator mode still refuses a tick without approval", async () => {
   console.log("orchestrator gate unchanged: yes")
 })
 
-test("two failed verdicts require a replan before another reviewer", async () => {
+test("solo mode enforces the same 3-round RE-PLAN ladder and hard stop", async () => {
   const h = await host({ card: true })
   h.session.id = "ses_worker"
   writeFileSync(resolve(h.root, ".hivecall/run.md"), "mode: solo\nstatus: running\nworker: thread thr_worker, session ses_worker\n")
   await h.call("skill", { id: "subagent-delegation" })
   const prompt = "PROMISE: kind=helper rows=ISC-001 result=.hivecall/proof.txt lane=-\nTALK-BACK: report BUG only."
+  // Round 1 fails -> Round 2 requires RE-PLAN
   await h.helper({ id: "first", agent: "reviewer", parent: "ses_worker", prompt, verdicts: "ISC-001 REVISE_CODE" })
-  await h.helper({ id: "second", agent: "reviewer", parent: "ses_worker", prompt, verdicts: "ISC-001 REVISE_CODE" })
+  expect(() => h.before({ sessionID: "ses_worker", id: "second-blind", tool: "subagent", input: { agent: "reviewer", description: "review", prompt } })).toThrow("RE-PLAN")
+  const rp2 = `${prompt}\nRE-PLAN item=ISC-001\nTried: first fix\nEvidence: .hivecall/proof.txt\nNext: new angle validate input schema`
+  await h.helper({ id: "second", agent: "reviewer", parent: "ses_worker", prompt: rp2, verdicts: "ISC-001 REVISE_CODE" })
+  // Round 2 fails -> Round 3 requires a NEW RE-PLAN
   const event = { sessionID: "ses_worker", id: "third", tool: "subagent", input: { agent: "reviewer", description: "review", prompt } }
   expect(() => h.before(event)).toThrow("RE-PLAN")
-  event.input.prompt += "\nRE-PLAN item=ISC-001\nTried: two fixes\nEvidence: .hivecall/proof.txt\nNext: new angle inspect failure"
-  expect(() => h.before(event)).not.toThrow()
+  const rp3 = `${prompt}\nRE-PLAN item=ISC-001\nTried: schema check failed\nEvidence: .hivecall/proof.txt\nNext: split parser from writer and test separately`
+  await h.helper({ id: "third-ok", agent: "reviewer", parent: "ses_worker", prompt: rp3, verdicts: "ISC-001 REVISE_CODE" })
+  // Round 3 fails -> Round 4 hard-stops with round-cap (no bypass)
+  expect(() => h.before({ sessionID: "ses_worker", id: "fourth", tool: "subagent", input: { agent: "reviewer", description: "review", prompt: rp3 } })).toThrow("Three failed rounds")
   console.log("third reviewer requires replan: yes")
 })

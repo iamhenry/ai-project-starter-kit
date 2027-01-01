@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 import { bbAgentStamp, bbNoticeEvents, bbOutputRead, bbPinEvent, bbReadEvent, bbSpawnEvent, shellDelegation } from "../watchdog/adapters"
-import { apply, helperIdentity, memory, ruleFor, unearned, type HiveEvent } from "../watchdog/policy"
+import { apply, helperIdentity, memory, replanEvents, ruleFor, unearned, type HiveEvent } from "../watchdog/policy"
 
 const prompt = "TALK-BACK: report BUG/BLOCKED/QUESTION only.\nPROMISE: kind=helper rows=- result=- lane=-"
 
@@ -237,15 +237,29 @@ describe("BB child-thread lifecycle feeds the neutral helper state", () => {
 
   test("two BB REVISE_CODE results on a slice block a third BB implementation fix", () => {
     const { root, state } = run()
-    for (const thread of ["thr_r1", "thr_r2"]) {
-      expect(spawn(state, root, "build", `${thread}fix`)).toBeNull()
-      spawn(state, root, "reviewer", thread)
-      const text = `[bb system]\n\nChild thread updates:\n- @thread:${thread}fix completed.\n- @thread:${thread} completed:\n\nVERDICT ISC-001 REVISE_CODE`
-      for (const event of bbNoticeEvents(state, "ses-root", text)) emit(state, event)
+    const spawnWith = (agent: string, thread: string, extra = "") => {
+      const text = `${brief(agent, "ISC-001")}${extra ? `\n${extra}` : ""}`
+      const cmd = `bb thread spawn --parent-self --project proj_x --title "${agent} slice" --prompt '${text}'`
+      const normalized = shellDelegation(cmd, root)!
+      const rule = ruleFor({ ...normalized.call!, sessionID: "ses-root" }, state, root)?.id ?? null
+      if (!rule) {
+        for (const ev of replanEvents(normalized.call!.input, state, root)) emit(state, { ...ev, sessionID: "ses-root" })
+        emit(state, bbSpawnEvent("ses-root", helperIdentity(normalized.call!.input), `Thread spawned: ${thread}\n`))
+        const stamp = bbAgentStamp(`printf '%s' '{"threadId":"${thread}","agent":"${agent}","queued":false}' | bb plugin rpc call --input-file /dev/stdin opencode stampAgent`).stamp!
+        emit(state, bbPinEvent(state, "ses-root", stamp, '{"ok":true}'))
+      }
+      return rule
     }
+    expect(spawnWith("build", "thr_r1fix")).toBeNull()
+    expect(spawnWith("reviewer", "thr_r1")).toBeNull()
+    for (const event of bbNoticeEvents(state, "ses-root", "[bb system]\n\nChild thread updates:\n- @thread:thr_r1fix completed.\n- @thread:thr_r1 completed:\n\nVERDICT ISC-001 REVISE_CODE")) emit(state, event)
+    const rp2 = "RE-PLAN item=ISC-001\nTried: round 1\nEvidence: .hivecall/checklist.html\nNext: new angle fix slice"
+    expect(spawnWith("build", "thr_r2fix", rp2)).toBeNull()
+    expect(spawnWith("reviewer", "thr_r2")).toBeNull()
+    for (const event of bbNoticeEvents(state, "ses-root", "[bb system]\n\nChild thread updates:\n- @thread:thr_r2fix completed.\n- @thread:thr_r2 completed:\n\nVERDICT ISC-001 REVISE_CODE")) emit(state, event)
     expect(state.revisions.get("ses-root:ISC-001")).toBe(2)
     expect(spawn(state, root, "build", "thr_fix3")).toBe("third-fix")
-    expect(spawn(state, root, "reviewer", "thr_r3")).toBeNull()
+    expect(spawn(state, root, "reviewer", "thr_r3")).toBe("replan")
     expect(tickGate(state, root)).toBe("tick-gate")
   })
 

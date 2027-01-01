@@ -21,34 +21,61 @@ describe("hill climb", () => {
   test("a normal build, review and qa round never pauses", async () => {
     const h = await host({ card: true })
     await h.call("skill", { id: "subagent-delegation" })
-    await review(h, "REVISE_CODE", "a")
+    expect(await build(h)).toBeNull()
     await review(h, "APPROVE_CODE", "a")
     expect(await h.call("subagent", { agent: "qa", description: "qa", prompt: brief("ISC-001", "WHY: no repo here") })).toBeNull()
   })
 
-  test("three failed attempts pause the item until a RE-PLAN reflects on them", async () => {
+  test("3-round per-item ladder: Round 2 & 3 hold for new RE-PLAN, Round 4 hard-stops, owner unlocks, watchdog alerts do not unlock", async () => {
     const h = await host({ card: true })
     await h.call("skill", { id: "subagent-delegation" })
-    // Renaming the slice each time escapes third-fix; the per-item count still sees three failed attempts.
-    for (const slice of ["v1", "v2", "v3"]) await review(h, "REVISE_CODE", slice)
-    expect(await build(h)).toContain("RE-PLAN item=ISC-001")
+    // Kickoff prompt before any item is capped never unlocks anything
+    h.prompt("@hivecall kickoff goal")
+
+    // Round 1 fails -> Round 2 requires receipt-backed RE-PLAN (held, no 3-pause bypass)
+    await review(h, "REVISE_CODE", "v1")
+    for (let i = 0; i < 4; i++) expect(await build(h)).toContain("RE-PLAN item=ISC-001")
     expect(await build(h, replan("polish the check again"))).toContain("must start with new angle, split or park")
     expect(await build(h, replan("new angle: build the outline from the DOM instead"))).toBeNull()
     expect(h.events().some((row) => row.type === "replan" && row.item === "ISC-001")).toBe(true)
-    // Five failed attempts run-wide with no tick also need a run-level RE-PLAN.
-    const run = (next: string) => `RE-PLAN item=run\nTried: six reviews on one item\nEvidence: .hivecall/proof.txt\nNext: ${next}`
-    await review(h, "REVISE_CODE", "v4")
-    await review(h, "REVISE_CODE", "v5")
-    expect(() => h.before({ sessionID: "ses-root", id: "gated", tool: "subagent", input: { agent: "reviewer", description: "slice=v6", prompt: brief("ISC-001") } })).toThrow("item=run")
-    await review(h, "REVISE_CODE", "v6", run("split the walker from the check"))
+
+    // Once Round 2 RE-PLAN is accepted, Round 2 reviewer flows cleanly without re-asking
+    await review(h, "REVISE_CODE", "v2")
+
+    // Round 2 failed -> Round 3 rejects repeated/similar RE-PLAN and requires a genuinely new angle
+    expect(await build(h)).toContain("RE-PLAN item=ISC-001")
     expect(await build(h, replan("new angle: build the outline from the DOM instead"))).toContain("repeats the previous RE-PLAN")
-    expect(await build(h, replan("park until the owner picks the reference page"))).toBeNull()
+    expect(await build(h, replan("split the walker from the DOM renderer and verify separately"))).toBeNull()
+    await review(h, "REVISE_CODE", "v3")
+
+    // Round 3 failed -> Round 4 hard-stops ALL roles on ISC-001 (build, reviewer, qa), while ISC-002 stays open
+    for (const agent of ["build", "reviewer", "qa"]) {
+      expect(await h.call("subagent", { agent, description: "slice=v4", prompt: brief("ISC-001", replan("new angle: try fourth way")) })).toContain("Three failed rounds")
+    }
+    expect(await h.call("subagent", { agent: "build", description: "slice=other", prompt: brief("ISC-002") })).toBeNull()
+
+    // Watchdog `FREE:` alert must NOT count as an owner unlock!
+    h.prompt("FREE: 1 free item(s) have no helper (ISC-001); 0 helper(s) live.")
+    expect(await build(h, replan("new angle: try after free alert"))).toContain("Three failed rounds")
+
+    // Genuine owner reply unlocks +1 bounded round on ISC-001!
+    h.prompt("[bb message from thread:thr_owner]\nTry ISC-001 once more using the native API.")
+    expect(await build(h, replan("new angle: use native browser API per owner direction"))).toBeNull()
+  })
+
+  test("superseded/unfinished or usage-limited helpers do not bump round counts", async () => {
+    const h = await host({ card: true })
+    await h.call("skill", { id: "subagent-delegation" })
+    // Simulate a reviewer launched on old model that never finished (superseded by model switch)
+    await h.call("subagent", { agent: "reviewer", description: "slice=a", prompt: brief("ISC-001") })
+    // Launching a replacement reviewer while the prior one did not finish stays Round 1!
+    expect(await h.call("subagent", { agent: "reviewer", description: "slice=a", prompt: brief("ISC-001") })).toBeNull()
   })
 
   test("a new run starts with no failed attempts from the last one", async () => {
     const h = await host({ card: true })
     await h.call("skill", { id: "subagent-delegation" })
-    for (const slice of ["v1", "v2", "v3"]) await review(h, "REVISE_CODE", slice)
+    await review(h, "REVISE_CODE", "v1")
     expect(await build(h)).toContain("RE-PLAN item=ISC-001")
     writeFileSync(resolve(h.root, ".hivecall/run.md"), "status: done\n")
     await h.call("skill", { id: "hivecall" })
@@ -150,7 +177,7 @@ describe("the judge stays apart", () => {
   test("a qa FAIL verdict counts toward the hill-climb pause", async () => {
     const { h, git } = await repo()
     const sha = git("rev-parse --short HEAD")
-    for (let i = 0; i < 3; i++) await qa(h, sha, "FAIL")
+    await qa(h, sha, "FAIL")
     expect(await build(h)).toContain("RE-PLAN item=ISC-001")
   })
 })

@@ -62,9 +62,9 @@ describe("active-helper follow-ups", () => {
   test("the own-helper exemption never skips the two-revision fix limit", async () => {
     const h = await host({ card: true })
     await spawn(h, "thr_builder", "build")
-    for (const id of ["r1", "r2"]) {
-      await h.helper({ id, agent: "reviewer", prompt: brief("reviewer"), verdicts: "ISC-001 REVISE_CODE" })
-    }
+    await h.helper({ id: "r1", agent: "reviewer", prompt: brief("reviewer"), verdicts: "ISC-001 REVISE_CODE" })
+    const r2Brief = `${brief("reviewer")}\nRE-PLAN item=ISC-001\nTried: first review\nEvidence: .hivecall/proof.txt\nNext: new angle check revised fix`
+    await h.helper({ id: "r2", agent: "reviewer", prompt: r2Brief, verdicts: "ISC-001 REVISE_CODE" })
     expect(await h.call("shell", { command: "bb thread tell thr_builder 'ISC-001 fix implementation again'" })).toContain("Two REVISE_CODE")
   })
 

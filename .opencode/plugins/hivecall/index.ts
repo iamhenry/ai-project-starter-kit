@@ -180,7 +180,7 @@ export default Plugin.define({
       if (solo()) {
         const worker = /^\s*worker\s*:\s*thread\s+thr_[\w-]+\s*,\s*session\s+(ses_[\w-]+)\s*$/im.exec(readFileSync(cardPath, "utf8"))?.[1] ?? ""
         if (worker !== soloWorker) {
-          state.approvals.clear(); state.grandfathered.clear(); state.failures.clear(); state.replans.clear()
+          state.approvals.clear(); state.grandfathered.clear(); state.failures.clear(); state.attempts.clear(); state.usageLimited.clear(); state.ownerUnlocks.clear(); state.replans.clear()
           state.sinceTick = 0; started = false; soloWorker = worker
         }
         const path = relative(root, ledger)
@@ -209,8 +209,8 @@ export default Plugin.define({
       : orchestrators.size ? orchestrators.has(sessionID) : !childParents.has(sessionID) && !state.helpers.has(sessionID)
     const arm = (sessionID: string) => {
       armed = true
-      if (!activeRun(root) && (started || state.approvals.size || state.failures.size || state.sinceTick)) { // a fresh run: forget the last run's tick state
-        state.approvals.clear(); state.grandfathered.clear(); state.failures.clear(); state.replans.clear(); state.sinceTick = 0; started = false; orchestrators.clear(); flagged.clear(); earned.clear(); linked.clear(); lastVerdict.clear()
+      if (!activeRun(root) && (started || state.approvals.size || state.failures.size || state.attempts.size || state.sinceTick)) { // a fresh run: forget the last run's tick state
+        state.approvals.clear(); state.grandfathered.clear(); state.failures.clear(); state.attempts.clear(); state.usageLimited.clear(); state.ownerUnlocks.clear(); state.replans.clear(); state.sinceTick = 0; started = false; orchestrators.clear(); flagged.clear(); earned.clear(); linked.clear(); lastVerdict.clear()
       }
       if (sessionID && !orchestrators.has(sessionID)) orchestrators.add(sessionID)
       putRules(sessionID)
@@ -511,6 +511,20 @@ export default Plugin.define({
       if (activeRun(root)) event.system.push({ type: "text", text: anchor(root) })
     })
 
+    const nonOwnerPrefixes = [
+      "[bb system]", "HOST ", "PLAN:", "WATCH ", "WATCHDOG", "UNCLAIMED:", "STALL ", "IDLE ", "FREE:",
+      "STALE", "LATE", "ORPHAN", "DISK", "REANCHOR", "HIVECALL", "AUTO-WAKE", "BLOCKED", "BUG:", "BUG ",
+      "QUESTION", "DONE:", "PASS:", "FAIL:", "READY:", "TALK-BACK", "RETURN PACKET", "---", "VERDICT ",
+    ]
+    const realOwnerSteer = (raw: string): string | null => {
+      let t = raw.trim()
+      if (t.length < 4 || t.startsWith("[bb system]")) return null
+      const wrapped = /^\[bb message from thread:[^\]]+\]\s*/i.exec(t)
+      if (wrapped) t = t.slice(wrapped[0].length).trim()
+      if (t.length < 4 || /^\*\*(?:RETURN PACKET|Agent|Status)\b/i.test(t)) return null
+      const upper = t.toUpperCase()
+      return nonOwnerPrefixes.some((p) => upper.startsWith(p.toUpperCase())) ? null : t
+    }
     // Observe only: BB delivers child lifecycle notices to the parent session as prompts.
     await ctx.session.hook("prompt", (event) => {
       try {
@@ -518,6 +532,23 @@ export default Plugin.define({
         // A session's first prompt is its brief when it carries a TALK-BACK block.
         if (!sessionRoles.has(event.sessionID)) sessionRoles.set(event.sessionID, /talk[- ]?back/i.test(text) ? briefRole(text) : "")
         for (const notice of bbNoticeEvents(state, event.sessionID, text)) emit(notice)
+        // A genuine owner follow-up prompt (not watchdog/helper alerts) unlocks +1 bounded round on capped items.
+        if (live() && isOrchestrator(event.sessionID)) {
+          const capped = new Set<string>()
+          for (const [id, n] of state.failures) if (n >= 3 + (state.ownerUnlocks.get(id) ?? 0)) capped.add(id)
+          for (const [k, n] of state.attempts) {
+            const id = k.split(":")[0]
+            if (n >= 3 + (state.ownerUnlocks.get(id) ?? 0)) capped.add(id)
+          }
+          if (capped.size) {
+            const steer = realOwnerSteer(text)
+            if (steer) {
+              const named = [...new Set([...steer.matchAll(/\bISC-0*(\d+(?:\.\d+)*)\b/gi)].map((m) => iscId(`ISC-${m[1]}`)))]
+              const unlock = named.length ? named.filter((id) => capped.has(id)) : [...capped]
+              if (unlock.length) emit({ type: "owner-unlock", sessionID: event.sessionID, items: unlock.join(",") })
+            }
+          }
+        }
       } catch (error) { logFailure("prompt hook", error) }
     })
 
