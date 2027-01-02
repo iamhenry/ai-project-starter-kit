@@ -63,6 +63,31 @@ describe("hill climb", () => {
     expect(await build(h, replan("new angle: use native browser API per owner direction"))).toBeNull()
   })
 
+  async function stopped() {
+    const h = await host({ card: true })
+    await h.call("skill", { id: "subagent-delegation" })
+    await h.call("shell", { command: `bb thread spawn --prompt 'agent: build\n${brief("ISC-001")}'` }, "Thread spawned: thr_helper\n")
+    expect(h.events().some((row) => row.type === "helper-created" && row.sessionID === "thr_helper")).toBe(true)
+    await review(h, "REVISE_CODE", "v1")
+    expect(await build(h, replan("new angle: build the outline from the DOM instead"))).toBeNull()
+    await review(h, "REVISE_CODE", "v2")
+    expect(await build(h, replan("split the walker from the DOM renderer and verify separately"))).toBeNull()
+    await review(h, "REVISE_CODE", "v3")
+    expect(await build(h, replan("new angle: try a fourth way"))).toContain("Three failed rounds")
+    return h
+  }
+
+  for (const [kind, text] of [
+    ["free text from a BB helper", "[bb message from thread:thr_helper]\nI finished ISC-001, tests are green"],
+    ["an emoji talk-back from a BB helper", "[bb message from thread:thr_helper]\n✅ ISC-001 is ready for another round"],
+    ["a plain STOP message", "STOP: ISC-001 would delete real data"],
+  ]) test(`${kind} keeps a stopped item stopped`, async () => {
+    const h = await stopped()
+    h.prompt(text)
+    expect(h.events().some((row) => row.type === "owner-unlock")).toBe(false)
+    expect(await build(h, replan("new angle: use the native browser API"))).toContain("Three failed rounds")
+  })
+
   test("superseded/unfinished or usage-limited helpers do not bump round counts", async () => {
     const h = await host({ card: true })
     await h.call("skill", { id: "subagent-delegation" })

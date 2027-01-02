@@ -514,12 +514,13 @@ export default Plugin.define({
     const nonOwnerPrefixes = [
       "[bb system]", "HOST ", "PLAN:", "WATCH ", "WATCHDOG", "UNCLAIMED:", "STALL ", "IDLE ", "FREE:",
       "STALE", "LATE", "ORPHAN", "DISK", "REANCHOR", "HIVECALL", "AUTO-WAKE", "BLOCKED", "BUG:", "BUG ",
-      "QUESTION", "DONE:", "PASS:", "FAIL:", "READY:", "TALK-BACK", "RETURN PACKET", "---", "VERDICT ",
+      "QUESTION", "DONE:", "PASS:", "FAIL:", "READY:", "TALK-BACK", "RETURN PACKET", "---", "VERDICT ", "STOP",
     ]
     const realOwnerSteer = (raw: string): string | null => {
       let t = raw.trim()
       if (t.length < 4 || t.startsWith("[bb system]")) return null
-      const wrapped = /^\[bb message from thread:[^\]]+\]\s*/i.exec(t)
+      const wrapped = /^\[bb message from thread:([^\]]+)\]\s*/i.exec(t)
+      if (wrapped && state.helpers.has(wrapped[1].trim())) return null // this run's own helper, whatever it says
       if (wrapped) t = t.slice(wrapped[0].length).trim()
       if (t.length < 4 || /^\*\*(?:RETURN PACKET|Agent|Status)\b/i.test(t)) return null
       const upper = t.toUpperCase()
