@@ -29,7 +29,11 @@
   },
   {
     "id": "replan",
-    "message": "Hill climb: helpers keep finishing on this with no new tick. Reflect, then adapt (HOW-TO-WORK.md, Progress): put a block in the next brief — `RE-PLAN item=<id|run>`, `Tried: <what the last attempts did>`, `Evidence: <existing file showing what was learned>`, `Next: new angle <how it differs> | split <into what> | park <unlock>` — never wider scope or a lower bar."
+    "message": "Hill climb: this item is entering a retry round with no new tick. Reflect, then adapt (HOW-TO-WORK.md, Progress): put a block in the next brief — `RE-PLAN item=<id|run>`, `Tried: <what the last round did>`, `Evidence: <existing file showing what was learned>`, `Next: new angle <how it differs> | split <into what> | park <unlock>` — never wider scope or a lower bar."
+  },
+  {
+    "id": "round-cap",
+    "message": "Three failed rounds on this item mean stop looping: park it with data-status=\"parked\", send the owner one 🚦 escalation with all three receipts and choices, and continue other items."
   },
   {
     "id": "no-redo",

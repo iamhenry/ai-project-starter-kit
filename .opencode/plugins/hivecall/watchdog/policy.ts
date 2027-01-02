@@ -52,13 +52,19 @@ export type Memory = {
   failures: Map<string, number>
   /** Failed verdicts since the last earned tick, run-wide (hill climb). */
   sinceTick: number
-  /** Accepted RE-PLANs per item (`run` for the run-wide one): its failure count at the time, and its Next. */
-  replans: Map<string, { at: number; next: string }>
+  /** Accepted RE-PLANs per item (`run` for the run-wide one): its failure count, Next text, and round number. */
+  replans: Map<string, { at: number; next: string; round: number }>
+  /** Completed same-role helpers per open item (`${item}:${role}`), excluding unfinished/usage-limited helpers. */
+  attempts: Map<string, number>
+  /** Helper sessions ended by usage/quota limits (excluded from round counts). */
+  usageLimited: Set<string>
+  /** Per-item owner unlock grants (+1 bounded round per explicit owner reply after Round 3). */
+  ownerUnlocks: Map<string, number>
 }
 
 export function memory(): Memory {
   return { blocks: new Map(), skills: new Set(), finished: new Set(), approvals: new Set(), grandfathered: new Set(), revisions: new Map(),
-    helpers: new Map(), failures: new Map(), sinceTick: 0, replans: new Map() }
+    helpers: new Map(), failures: new Map(), sinceTick: 0, replans: new Map(), attempts: new Map(), usageLimited: new Set(), ownerUnlocks: new Map() }
 }
 
 /** Items a helper works on: its PROMISE rows and the rows its brief names. */
@@ -101,6 +107,15 @@ Your final result still lists everything.`
   return { prompt: text, filled }
 }
 
+function normalizedRole(agent: string, role = ""): string {
+  const raw = `${agent} ${role}`.toLowerCase()
+  if (raw.includes("review")) return "reviewer"
+  if (/\bqa\b/.test(raw)) return "qa"
+  if (/\b(?:build|code)\b/.test(raw)) return "build"
+  if (/\bgeneral\b/.test(raw)) return "general"
+  return agent.toLowerCase() || role.toLowerCase()
+}
+
 /** Applies one neutral event to memory; used both live and when restoring `events.jsonl`. */
 export function apply(state: Memory, event: HiveEvent): void {
   const sessionID = String(event.sessionID ?? "")
@@ -120,12 +135,42 @@ export function apply(state: Memory, event: HiveEvent): void {
     const parentSessionID = known?.parentSessionID ?? String(event.parentSessionID ?? "")
     if (parentSessionID) state.helpers.set(sessionID, { role: "", slice: "", rows: "", ...known, parentSessionID, agent: String(event.agent).toLowerCase() })
   }
-  if (event.type === "helper-finished") state.finished.add(sessionID)
-  if (event.type === "allowed" && event.action === "tick") state.sinceTick = 0
+  if (event.type === "helper-usage-limit") state.usageLimited.add(sessionID)
+  if (event.type === "helper-finished") {
+    const firstFinish = !state.finished.has(sessionID)
+    state.finished.add(sessionID)
+    // Only cleanly finished (non-usage-limited) helpers count toward same-role rounds; superseded/cancelled helpers do not.
+    if (firstFinish && !state.usageLimited.has(sessionID)) {
+      const h = state.helpers.get(sessionID)
+      if (h) {
+        const role = normalizedRole(h.agent, h.role)
+        if (role) {
+          for (const item of helperItems(h)) {
+            const k = `${item}:${role}`
+            state.attempts.set(k, (state.attempts.get(k) ?? 0) + 1)
+          }
+        }
+      }
+    }
+  }
+  if (event.type === "allowed" && event.action === "tick") {
+    state.sinceTick = 0
+    for (const id of iscIds(String(event.id ?? ""))) {
+      state.failures.delete(id)
+      state.replans.delete(id)
+      state.ownerUnlocks.delete(id)
+      for (const k of [...state.attempts.keys()]) if (k.startsWith(`${id}:`)) state.attempts.delete(k)
+    }
+  }
+  if (event.type === "owner-unlock" && event.items) {
+    for (const id of String(event.items).split(",").filter(Boolean).map(iscId))
+      state.ownerUnlocks.set(id, (state.ownerUnlocks.get(id) ?? 0) + 1)
+  }
   if (event.type === "replan" && event.item) {
     const item = String(event.item)
     if (item === "run") state.sinceTick = 0
-    state.replans.set(item, { at: item === "run" ? 0 : state.failures.get(item) ?? 0, next: String(event.next ?? "") })
+    const round = Number(event.round) || (item === "run" ? 0 : 1 + (state.failures.get(item) ?? 0))
+    state.replans.set(item, { at: item === "run" ? 0 : state.failures.get(item) ?? 0, next: String(event.next ?? ""), round })
   }
   if (event.type === "review-result") {
     const helper = String(event.helper ?? "")
@@ -545,8 +590,19 @@ export function notCounted(text: string): Set<string> {
   return new Set([...text.matchAll(/^.*\bnot counted\s*:(.*)$/gim)].flatMap((m) => iscIds(m[1])))
 }
 
-const HILL_CLIMB_ITEM = 3, HILL_CLIMB_RUN = 5
+const MAX_ITEM_ROUNDS = 3, HILL_CLIMB_RUN = 5
 type Replan = { item: string; next: string; problem: string }
+
+function similarNext(prev: string | undefined, cur: string): boolean {
+  if (!prev) return false
+  if (prev === cur) return true
+  const toks = (s: string) => new Set(s.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length >= 3))
+  const a = toks(prev), b = toks(cur)
+  if (!a.size || !b.size) return false
+  let inter = 0
+  for (const w of a) if (b.has(w)) inter++
+  return inter / (a.size + b.size - inter) >= 0.72
+}
 
 /**
  * `RE-PLAN item=<id|run>` blocks in a brief: `Tried:` what the last attempts did, `Evidence:` an existing file, and `Next:` a
@@ -561,14 +617,27 @@ function replansIn(prompt: string, state: Memory, root: string): Replan[] {
     const normalized = next.toLowerCase().replace(/\s+/g, " ")
     const problem = !item ? "no item=" : !tried ? "no Tried:" : !evidence || !existsSync(isAbsolute(evidence) ? evidence : resolve(root, evidence))
       ? `Evidence: ${evidence || "(none)"} is not an existing file` : !/^(?:new angle|split|park)\b/i.test(next) ? "Next: must start with new angle, split or park"
-      : state.replans.get(item)?.next === normalized ? "Next: repeats the previous RE-PLAN word for word" : ""
+      : similarNext(state.replans.get(item)?.next, normalized) ? "Next: repeats the previous RE-PLAN" : ""
     return { item, next: normalized, problem }
   })
 }
 
-/** Valid RE-PLAN blocks of an allowed brief, as `replan` events; recording one resets that item's hill-climb count. */
+function itemRound(item: string, role: string, state: Memory): { round: number; fails: number; priorSameRole: number } {
+  const fails = state.failures.get(item) ?? 0
+  const priorSameRole = role ? state.attempts.get(`${item}:${role}`) ?? 0 : 0
+  return { round: 1 + Math.max(fails, priorSameRole), fails, priorSameRole }
+}
+
+/** Valid RE-PLAN blocks of an allowed brief, as `replan` events; records the item's round and resets run-wide hill-climb count. */
 export function replanEvents(input: Record<string, unknown>, state: Memory, root: string): HiveEvent[] {
-  return replansIn(String(input.prompt ?? ""), state, root).filter((plan) => !plan.problem).map((plan) => ({ type: "replan", item: plan.item, next: plan.next }))
+  const id = helperIdentity(input)
+  const role = normalizedRole(id.agent, id.role)
+  return replansIn(String(input.prompt ?? ""), state, root).filter((plan) => !plan.problem).map((plan) => ({
+    type: "replan",
+    item: plan.item,
+    next: plan.next,
+    round: plan.item === "run" ? 0 : itemRound(plan.item, role, state).round,
+  }))
 }
 
 const reason = (prompt: string) => /^\s*WHY\s*:\s*\S/im.test(prompt)
@@ -632,18 +701,32 @@ function progressGate(input: Record<string, unknown>, prompt: string, state: Mem
       if (extra.length) return { id: "plan-scope", key: `plan-scope:${item}`, message: "", detail: `${item}: unlisted files ${extra.join(", ")}` }
     }
   }
-  const needs = (item: string, count: number): Violation | null => {
+  const needs = (item: string, detailText: string, hold = false): Violation | null => {
     const plan = plans.get(item)
     if (plan && !plan.problem) return null
-    return { id: "replan", key: `replan:${item}`, message: "", detail: `${count} failed attempts on ${item === "run" ? "the run" : item} with no new tick` +
+    return { id: "replan", key: `replan:${item}`, hold, message: "", detail: detailText +
       (plan ? `; RE-PLAN item=${item}: ${plan.problem}` : `; add RE-PLAN item=${item}`) }
   }
+  const roleKey = normalizedRole(identity.agent, identity.role)
   for (const item of items) {
     if (ticked.has(item)) continue
-    const count = (state.failures.get(item) ?? 0) - (state.replans.get(item)?.at ?? 0)
-    if (count >= HILL_CLIMB_ITEM) { const gate = needs(item, count); if (gate) return gate }
+    const stats = itemRound(item, roleKey, state)
+    const maxRound = MAX_ITEM_ROUNDS + (state.ownerUnlocks.get(item) ?? 0)
+    if (stats.round > maxRound) {
+      return {
+        id: "round-cap",
+        key: `round-cap:${item}`,
+        hold: true,
+        message: "",
+        detail: `${item} reached ${maxRound} rounds (fails=${stats.fails}, prior ${roleKey || "helper"}=${stats.priorSameRole}) without a tick; park ${item} and send the owner a 🚦 escalation`,
+      }
+    }
+    if (stats.round >= 2 && state.replans.get(item)?.round !== stats.round) {
+      const gate = needs(item, `${item} is entering Round ${stats.round} (fails=${stats.fails}, prior ${roleKey || "helper"}=${stats.priorSameRole}) with no new tick`, true)
+      if (gate) return gate
+    }
   }
-  if (state.sinceTick >= HILL_CLIMB_RUN) { const gate = needs("run", state.sinceTick); if (gate) return gate }
+  if (state.sinceTick >= HILL_CLIMB_RUN) { const gate = needs("run", `${state.sinceTick} failed attempts on the run with no new tick`); if (gate) return gate }
 
   if ((role === "reviewer" || role === "qa") && items.length && items.every((item) => ticked.has(item)) && !reason(prompt)) {
     const unchanged = items.every((item) => {
